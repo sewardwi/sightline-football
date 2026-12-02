@@ -1,5 +1,7 @@
 # Sightline
 
+[![CI](https://github.com/sewardwi/sightline-football/actions/workflows/ci.yml/badge.svg)](https://github.com/sewardwi/sightline-football/actions/workflows/ci.yml)
+
 Sightline measures how much of a foul a referee could actually see. For each incident it draws sight lines from the official's eye to the contact zone between two players, checks which ones other bodies block, and scores visibility frame by frame over the 2 seconds before contact.
 
 This repo is **Phase 0**: a 2D prototype built on open tracking data ([SoccerTrack v2](https://atomscott.github.io/SoccerTrack-v2/)), scheduled for Dec 2026 to Feb 2027 ahead of the MIT Sloan Sports Analytics Conference.
@@ -35,6 +37,10 @@ make demo         # run the demo viewer offline                             (M6)
 ```
 
 Run `make` on its own to list targets, or `uv run sightline --help` to list CLI commands. Until its milestone lands, a pipeline command says which milestone builds it and exits with an error.
+
+## Workflow
+
+Each change happens on its own branch (one per milestone, such as `m1-ingest`) and merges into `main` through a pull request. [CI](.github/workflows/ci.yml) runs `make setup` and `make check` on every pull request and every push to `main`; merge once it's green.
 
 ## Stack
 

@@ -18,9 +18,14 @@ runner = CliRunner()
 
 COMMANDS = {"download", "ingest", "candidates", "labels", "serve", "score", "figures", "demo"}
 
+# Typer forces coloured output when GITHUB_ACTIONS is set, so CI help text has ANSI codes.
+ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
 def _listed(help_text: str, name: str) -> bool:
     """True if `name` starts a row of a --help command listing."""
-    return re.search(rf"^\W*{re.escape(name)}\s", help_text, flags=re.MULTILINE) is not None
+    plain = ANSI_ESCAPE.sub("", help_text)
+    return re.search(rf"^\W*{re.escape(name)}\s", plain, flags=re.MULTILINE) is not None
 
 
 def test_help_lists_every_subcommand() -> None:

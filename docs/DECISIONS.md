@@ -18,3 +18,5 @@ Assumptions and deviations from the [roadmap](ROADMAP_PHASE0.md), one line each,
 - 2026-12-01 (M0): `web/` is a placeholder until M4; `make setup` and `make check` cover Python only.
 - 2026-12-01 (M0): mypy runs in strict mode with the pydantic plugin on `src/sightline` only; ruff lints the tests but they aren't type-checked.
 - 2026-12-01 (M0): `.gitignore` anchors `/data/` to the repo root so it doesn't also hide the `src/sightline/data/` package.
+- 2026-12-02 (CI): GitHub Actions runs `make setup` and `make check` on Ubuntu for every pull request and push to `main`, with uv pinned to 0.12.17 (the version that wrote `uv.lock`); bump the pin when the lock is regenerated with a newer uv.
+- 2026-12-02 (CI): CLI tests strip ANSI codes before reading `--help` output, because Typer forces coloured output when `GITHUB_ACTIONS` is set.

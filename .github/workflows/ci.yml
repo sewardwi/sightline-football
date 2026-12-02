@@ -1,0 +1,37 @@
+# Runs the same `make setup` and `make check` as a laptop: ruff, mypy and pytest.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Cancel superseded runs on a PR branch, but let every push to main finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: make check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v10
+        with:
+          # The uv that wrote uv.lock. Bump this when you regenerate the lock with a newer uv.
+          version: "0.12.17"
+
+      - name: Install Python 3.12 and dependencies
+        run: make setup
+
+      - name: Lint, type-check and test
+        run: make check
