@@ -176,20 +176,28 @@ Also check in M1 and record in `DATA_NOTES.md`: how many `referee`-role tracks a
 ```python
 # geometry/intersect.py
 def segments_blocked(
-    starts: np.ndarray,    # (R, 3) eye points, metres
-    ends: np.ndarray,      # (R, 3) contact sample points
-    centres: np.ndarray,   # (K, 2) cylinder centres
-    radii: np.ndarray,     # (K,)
-    heights: np.ndarray,   # (K,)
-    exclude: np.ndarray,   # (R, K) bool: body k may not block ray r
-) -> np.ndarray: ...       # (R,) bool, True if any body blocks
+    starts: np.ndarray,  # (R, 3) eye points, metres
+    ends: np.ndarray,  # (R, 3) contact sample points
+    centres: np.ndarray,  # (K, 2) cylinder centres
+    radii: np.ndarray,  # (K,)
+    heights: np.ndarray,  # (K,)
+    exclude: np.ndarray,  # (R, K) bool: body k may not block ray r
+) -> np.ndarray: ...  # (R,) bool, True if any body blocks
+
 
 # visibility/contact.py
 def contact_points(a_xy: np.ndarray, b_xy: np.ndarray, cfg: ContactCfg) -> np.ndarray: ...  # (N, 3)
 
+
 # visibility/engine.py
-def visibility_series(track: HalfTrack, incident: Incident, official_track_id: int,
-                      cfg: Config, rng: np.random.Generator | None = None) -> VisibilitySeries: ...
+def visibility_series(
+    track: HalfTrack,
+    incident: Incident,
+    official_track_id: int,
+    cfg: Config,
+    rng: np.random.Generator | None = None,
+) -> VisibilitySeries: ...
+
 
 # scoring/quality.py
 def score_incident(series: VisibilitySeries, cfg: Config) -> IncidentResult: ...

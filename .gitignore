@@ -1,0 +1,23 @@
+# Data never goes in git: SoccerTrack v2 downloads, Parquet, sightline.db.
+# Anchored to the repo root so it doesn't also hide the src/sightline/data/ package.
+/data/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+/dist/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+
+# Web
+web/node_modules/
+web/dist/
+
+# Local settings
+.claude/settings.local.json
+.DS_Store

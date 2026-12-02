@@ -1,0 +1,53 @@
+# Sightline Phase 0 configuration.
+#
+# Every physical constant and threshold lives here, never in code. Units are in the
+# key names (_m metres, _s seconds); coordinates are centre-origin metres. Values come
+# from docs/ROADMAP_PHASE0.md: log any change in docs/DECISIONS.md.
+# src/sightline/config.py validates this file; unknown keys are errors.
+
+tracking:
+  fps: 25                        # SoccerTrack v2 frame rate; re-check against real files in M1
+  max_interp_gap_frames: 5       # interpolate gaps up to this long; flag longer ones
+
+pitch:                           # goal lines at x = ±52.5 m, touchlines at y = ±34 m
+  length_m: 105.0                # never clip positions before computing; clip only for drawing
+  width_m: 68.0
+
+body:                            # Phase 0: a vertical cylinder at each tracked foot position
+  radius_m: 0.30
+  height_m: 1.80
+
+official:
+  eye_height_m: 1.65
+
+contact:                         # 5 × 5 = 25 sample points centred on the A–B midpoint
+  n_offsets: 5                   # spread along the line perpendicular to A→B ...
+  half_width_m: 0.30             # ... from −0.30 to +0.30 m
+  n_heights: 5
+  min_height_m: 0.10
+  max_height_m: 1.30
+
+window:
+  seconds: 2.0                   # 50 frames at 25 fps, ending at contact frame t0
+
+scoring:
+  sighted_threshold: 0.5         # V̄ ≥ this counts as sighted; placeholder until Phase 1
+  # Q = V̄ × the weight of the band holding the official's distance to the contact
+  # midpoint at t0. A band covers [previous upper_m, upper_m); the last is open-ended.
+  # Weights are placeholders scaled from Mallo et al. error rates (via Vater et al. 2024)
+  # as (1 − error) / (1 − 0.07). Phase 1 fits them properly.
+  bands:
+    - {label: "under_11m", upper_m: 11.0, weight: 0.95}   # 11–12% error
+    - {label: "11_15m",    upper_m: 15.0, weight: 1.00}   # 7%
+    - {label: "15_20m",    upper_m: 20.0, weight: 0.92}   # not reported; interpolated at 14%
+    - {label: "over_20m",  upper_m: null, weight: 0.85}   # 20–22%
+
+uncertainty:                     # jitter every position; report a percentile range on V̄
+  jitter_sigma_m: 0.30
+  n_draws: 64
+  low_percentile: 10
+  high_percentile: 90
+
+low_confidence:                  # flag an incident when either limit is exceeded
+  max_missing_or_interpolated_share: 0.20   # official, A or B, as a share of window frames
+  max_jitter_range: 0.30                    # width of the p10–p90 range of V̄
