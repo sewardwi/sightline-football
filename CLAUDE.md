@@ -9,3 +9,4 @@
 9. `make check` must pass before you stop.
 10. Do not build Phase 1+ features: 3D skeletons, head orientation, anticipation, apps, vendor adapters. Ask before changing the definition of V or the contact zone.
 11. Keep data out of git, and keep `ATTRIBUTION.md` current for any dataset content in the demo.
+12. Work on a branch named `m<N>-<topic>` (for example `m1-ingest`), never on `main`. When the milestone's "Done when" list and `make check` pass, push the branch and open a pull request into `main`; CI must be green before it merges. The user has the final say: if they tell you to commit, push or merge straight to `main`, do it without pushing back.
