@@ -86,14 +86,16 @@ The roadmap's quirks table, checked against v1.2:
 
 Phase 0 takes its officials from this dataset instead (see `DECISIONS.md`). It's on figshare at 10.6084/m9.figshare.28196177 (version 1, CC BY 4.0, open download). For each of 7 matches it has a match information XML, a raw event XML and a raw observed position XML. M1 fetched the files for matches J03WMX and J03WN1 by hand into `data/raw/dfl/`, checked against figshare's MD5s. The DFL ingest milestone will automate this.
 
-Checked on J03WMX's real files:
+Checked on the real files of both matches (figures for J03WMX unless stated):
 
 - Position XML: `<FrameSet GameSection TeamId PersonId>` blocks of `<Frame N T X Y D S A M>`, with X and Y in metres to 2 decimals, centre-origin, and `<PitchSize X="105.00" Y="68.00">`.
 - **Officials are tracked:** three `TeamId="referee"` FrameSets per half, whose PersonIds match the match information file's `Role="referee"`, `firstAssistant` and `secondAssistant`. (The video referee and fourth official aren't tracked.) Each has exactly as many frames as the ball: 70,708 in the first half and 75,259 in the second. Positions are continuous, not gridded; the referee covers the pitch, at speeds up to about 6 m/s in a 10-frame sample.
 - Player FrameSets: 22 in the first half and 32 in the second (substitutes get their own).
 - Events: 19 `Foul`, 229 `TacklingGame`, 20 `FreeKick` and 3 `Caution`, plus passes (`Play`) and other ball actions.
+- J03WN1 is the same: three officials in every frame (69,288 frames in the first half, 72,273 in the second, equal to the ball's), and their PersonIds match the match information file's `referee`, `firstAssistant` and `secondAssistant`. It has 22 player FrameSets in the first half and 28 in the second. Events: 24 `Foul`, 193 `TacklingGame`, 27 `FreeKick`, 11 `Caution`.
+- Across both matches: 43 fouls, 422 tackle duels and 47 free kicks.
 
-The research agent read the frame-set headers of the other matches and reported J03WN1 likewise has all three officials, and that the five 2. Bundesliga matches have none. Those claims are unverified here until the DFL ingest.
+The research agent also reported that the five 2. Bundesliga matches track no officials. That's unverified here, because their files weren't downloaded.
 
 ## Implications for later milestones
 
