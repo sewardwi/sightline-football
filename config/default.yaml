@@ -5,9 +5,14 @@
 # from docs/ROADMAP_PHASE0.md: log any change in docs/DECISIONS.md.
 # src/sightline/config.py validates this file; unknown keys are errors.
 
+dataset:                         # where `sightline download` fetches SoccerTrack v2 from
+  repo_id: "atomscott/soccertrack-v2"
+  revision: "325bd4c57ee8e135ab652f3921d274526ada496b"   # release v1.2, pinned for reproducibility
+
 tracking:
-  fps: 25                        # SoccerTrack v2 frame rate; re-check against real files in M1
+  fps: 25                       # SoccerTrack v2 frame rate; confirmed in M1 (docs/DATA_NOTES.md)
   max_interp_gap_frames: 5       # interpolate gaps up to this long; flag longer ones
+  velocity_window_frames: 5      # centred difference from t − 2 to t + 2; must be odd
 
 pitch:                           # goal lines at x = ±52.5 m, touchlines at y = ±34 m
   length_m: 105.0                # never clip positions before computing; clip only for drawing

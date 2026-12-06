@@ -23,10 +23,10 @@ format: ## Apply ruff formatting and safe lint fixes
 	$(RUN) ruff format .
 	$(RUN) ruff check --fix .
 
-download: ## Fetch SoccerTrack v2 tracking and events (M1)
+download: ## Fetch SoccerTrack v2 into data/raw/ (needs a Hugging Face login)
 	$(RUN) sightline download
 
-ingest: ## Convert tracking to Parquet and clean tracks (M1)
+ingest: ## Clean tracks into data/parquet/ and write reports/ingest_report.md
 	$(RUN) sightline ingest
 
 candidates: ## Generate candidate duels for tagging (M3)

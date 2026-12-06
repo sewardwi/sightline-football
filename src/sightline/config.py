@@ -35,11 +35,25 @@ class _Section(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
 
+class DatasetConfig(_Section):
+    """The Hugging Face dataset and the exact revision to download."""
+
+    repo_id: Annotated[str, Field(min_length=1)]
+    revision: Annotated[str, Field(min_length=1)]
+
+
 class TrackingConfig(_Section):
-    """Properties of the tracking data, re-checked against real files in M1."""
+    """Properties of the tracking data and how tracks are cleaned."""
 
     fps: PositiveInt
     max_interp_gap_frames: NonNegativeInt
+    velocity_window_frames: PositiveInt
+
+    @model_validator(mode="after")
+    def _check_velocity_window(self) -> Self:
+        if self.velocity_window_frames < 3 or self.velocity_window_frames % 2 == 0:
+            raise ValueError("velocity_window_frames must be odd and at least 3 (centred)")
+        return self
 
 
 class PitchConfig(_Section):
@@ -155,6 +169,7 @@ class LowConfidenceConfig(_Section):
 class Config(_Section):
     """The whole of config/default.yaml."""
 
+    dataset: DatasetConfig
     tracking: TrackingConfig
     pitch: PitchConfig
     body: BodyConfig

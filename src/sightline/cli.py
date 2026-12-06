@@ -1,15 +1,17 @@
 """The `sightline` command line.
 
-Each pipeline command is a stub until its milestone lands (docs/ROADMAP_PHASE0.md).
-A stub says which milestone builds it and exits with status 1, so a `make` pipeline
-stops instead of silently passing.
+Pipeline commands not built yet are stubs (docs/ROADMAP_PHASE0.md): a stub says which
+milestone builds it and exits with status 1, so a `make` pipeline stops instead of
+silently passing.
 """
 
+from pathlib import Path
 from typing import Annotated, NoReturn
 
 import typer
 
-from sightline import __version__
+from sightline import __version__, paths
+from sightline.config import DEFAULT_CONFIG_PATH, Config, load_config
 
 app = typer.Typer(
     name="sightline",
@@ -34,8 +36,18 @@ def _not_built(command: str, milestone: str) -> NoReturn:
     raise typer.Exit(code=1)
 
 
+def _config(ctx: typer.Context) -> Config:
+    path = ctx.obj if isinstance(ctx.obj, Path) else DEFAULT_CONFIG_PATH
+    return load_config(path)
+
+
 @app.callback()
 def main(
+    ctx: typer.Context,
+    config: Annotated[
+        Path,
+        typer.Option("--config", help="Config file to use.", exists=True, dir_okay=False),
+    ] = DEFAULT_CONFIG_PATH,
     version: Annotated[
         bool,
         typer.Option(
@@ -44,18 +56,63 @@ def main(
     ] = False,
 ) -> None:
     """Referee visibility from tracking data (Phase 0 prototype)."""
+    ctx.obj = config
+
+
+MatchOption = Annotated[
+    list[str] | None,
+    typer.Option("--match", help="Only this match id; repeat for more. Default: all matches."),
+]
 
 
 @app.command()
-def download() -> None:
-    """Fetch SoccerTrack v2 tracking (GSR) and ball events (BAS). Stub until M1."""
-    _not_built("download", "M1")
+def download(
+    ctx: typer.Context,
+    match: MatchOption = None,
+    video: Annotated[
+        list[str] | None,
+        typer.Option("--video", help="Also fetch this match's videos (~7 GB); repeatable."),
+    ] = None,
+) -> None:
+    """Fetch SoccerTrack v2 game state, ball-action events and ball tracks into data/raw/."""
+    from huggingface_hub.errors import GatedRepoError
+
+    from sightline.data.download import download as fetch
+
+    cfg = _config(ctx)
+    try:
+        fetch(cfg.dataset, paths.RAW_DIR, match or (), video or ())
+    except GatedRepoError:
+        typer.echo(
+            f"No access to {cfg.dataset.repo_id}. Accept its terms at "
+            f"https://huggingface.co/datasets/{cfg.dataset.repo_id}, then run "
+            "`uv run hf auth login` with a Read token.",
+            err=True,
+        )
+        raise typer.Exit(code=1) from None
+    typer.echo(f"Downloaded to {paths.RAW_DIR}")
 
 
 @app.command()
-def ingest() -> None:
-    """Convert GSR tracking to Parquet, load BAS events and clean tracks. Stub until M1."""
-    _not_built("ingest", "M1")
+def ingest(ctx: typer.Context, match: MatchOption = None) -> None:
+    """Convert game state to cleaned Parquet tracks, load events, and write the ingest report."""
+    from sightline.data.ingest import HalfSummary
+    from sightline.data.ingest import ingest as run_ingest
+
+    def progress(h: HalfSummary) -> None:
+        typer.echo(f"{h.match_id} half {h.half}: {h.rows:,} rows, {h.frames_with_people:,} frames")
+
+    try:
+        result = run_ingest(
+            _config(ctx), paths.RAW_DIR, paths.PARQUET_DIR, paths.REPORTS_DIR, match or (), progress
+        )
+    except FileNotFoundError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(
+        f"Ingested {len(result.halves)} halves to {paths.PARQUET_DIR}; "
+        f"peak memory {result.peak_memory_bytes / 1e9:.2f} GB. Report: {result.report_path}"
+    )
 
 
 @app.command()

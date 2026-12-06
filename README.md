@@ -18,17 +18,19 @@ Phase 0 does **not** test whether visibility predicts referee errors, because th
 
 ## Status
 
-M0 (repo scaffold) is done: `make setup` and `make check` work, and every pipeline command exists as a stub that names the milestone that builds it. M1 (data ingest) is next. The [roadmap](docs/ROADMAP_PHASE0.md) lists all nine milestones and their acceptance criteria.
+M0 (repo scaffold) and M1 (data ingest) are done: `make download ingest` turns all 20 SoccerTrack v2 halves into cleaned Parquet tracks and writes [reports/ingest_report.md](reports/ingest_report.md). Later pipeline commands are stubs that name the milestone that builds them. The [roadmap](docs/ROADMAP_PHASE0.md) lists all nine milestones and their acceptance criteria.
+
+**Data change:** SoccerTrack v2 doesn't track the referee or assistants (and its positions sit on a 1.05 m × 0.68 m grid), so officials will be scored on two Bundesliga matches from the DFL open dataset, which tracks all three officials. A DFL ingest is the next milestone. See [docs/DATA_NOTES.md](docs/DATA_NOTES.md).
 
 ## Quickstart
 
-You need [uv](https://docs.astral.sh/uv/); `make setup` installs Python 3.12 for you if it isn't already on your machine. Node.js is needed once the web app lands in M4. The raw GSR files are about 2.7 GB per half (20 halves), so check your disk space before `make download`.
+You need [uv](https://docs.astral.sh/uv/); `make setup` installs Python 3.12 for you if it isn't already on your machine. Node.js is needed once the web app lands in M4. The dataset is gated on Hugging Face: accept its terms at [huggingface.co/datasets/atomscott/soccertrack-v2](https://huggingface.co/datasets/atomscott/soccertrack-v2), then run `uv run hf auth login` with a Read token. The raw GSR files total about 56 GB (2.7 GB per half), so check your disk space before `make download`; the cleaned Parquet is about 120 MB.
 
 ```sh
 make setup        # install Python 3.12 and dependencies into .venv
 make check        # ruff, mypy and pytest
-make download     # fetch SoccerTrack v2 tracking (GSR) and events (BAS)   (M1)
-make ingest       # stream GSR into data/parquet/                           (M1)
+make download     # fetch SoccerTrack v2 tracking (GSR) and events (BAS)
+make ingest       # clean tracks into data/parquet/, write the ingest report
 make candidates   # generate candidate duels for tagging                    (M3)
 make serve        # start the tagging tool                                  (M4)
 make score        # score every confirmed incident                          (M5)
