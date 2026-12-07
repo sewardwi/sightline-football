@@ -34,7 +34,7 @@ EVENT_SCHEMA: dict[str, pl.DataType] = {
     "position_ms": pl.Int32(),
     "label": pl.Enum(BAS_LABELS),
     "team": pl.Enum(TEAMS),
-    "player_id": pl.Int64(),
+    "person_id": pl.String(),  # the same identifier as the tracking table's person_id
 }
 
 _HALF_RELATIVE_CLOCK = "ms from the first frame of the half's released video"
@@ -59,7 +59,7 @@ def read_bas(path: Path, fps: int) -> pl.DataFrame:
         frame = int(action["frame"]) - 1
         if abs(frame - position_ms / frame_ms) > 1:
             raise ValueError(f"{path}: frame {frame + 1} doesn't match position {position_ms} ms")
-        player_id = action.get("player_id")
+        player_id = action.get("player_id")  # digits, the same ids as GSR's int player_id
         rows.append(
             {
                 "match_id": str(data["match_id"]),
@@ -68,7 +68,7 @@ def read_bas(path: Path, fps: int) -> pl.DataFrame:
                 "position_ms": position_ms,
                 "label": label,
                 "team": action.get("team"),
-                "player_id": int(player_id) if player_id not in (None, "") else None,
+                "person_id": str(int(player_id)) if player_id not in (None, "") else None,
             }
         )
     return pl.DataFrame(rows, schema=EVENT_SCHEMA)

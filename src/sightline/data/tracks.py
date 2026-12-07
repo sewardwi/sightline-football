@@ -1,6 +1,10 @@
 """The tracking table: its schema, cleaning, and Parquet storage.
 
-One table per match half, one row per tracked person per frame. Cleaning sorts and
+Every dataset's ingest produces this same table, so later milestones never need to know
+which dataset a half came from. One table per match half, one row per tracked person
+per frame. `person_id` is the dataset's own identifier for the person, as a string:
+SoccerTrack v2's integer `player_id`, or a DFL `PersonId` such as "DFL-OBJ-0002DR".
+Cleaning sorts and
 de-duplicates rows, fills short gaps by linear interpolation (marking the filled rows),
 and adds velocity by centred difference. Every threshold comes from `TrackingConfig`.
 """
@@ -12,16 +16,17 @@ import polars as pl
 
 from sightline.config import TrackingConfig
 
-ROLES = ("player", "goalkeeper", "referee", "other")
-TEAMS = ("left", "right")
+ROLES = ("player", "goalkeeper", "referee", "assistant_referee", "other")
+OFFICIAL_ROLES = ("referee", "assistant_referee")
+TEAMS = ("left", "right")  # the side of the pitch (x < 0 or x > 0) a team defends that half
 
-# Columns a source loader must provide, before cleaning adds the rest.
+# Columns every dataset's loader must provide, before cleaning adds the rest.
 RAW_SCHEMA: dict[str, pl.DataType] = {
     "match_id": pl.String(),
     "half": pl.Int8(),
     "frame": pl.Int32(),
     "track_id": pl.Int32(),
-    "player_id": pl.Int64(),
+    "person_id": pl.String(),
     "role": pl.Enum(ROLES),
     "jersey": pl.Int8(),
     "team": pl.Enum(TEAMS),

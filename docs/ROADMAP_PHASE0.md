@@ -231,6 +231,19 @@ Claude Code's milestones run back to back; William's three weeks of tagging over
 
 **Done when:** all 20 halves ingest with peak memory under 4 GB; one half loads from Parquet in under 2 s; the report and notes exist.
 
+### M1b · DFL ingest (Dec 6)
+
+Added on 2026-12-06, after M1 found that SoccerTrack v2 tracks no officials (see `DECISIONS.md`). Officials are scored on the DFL open data (Bassek et al. 2025) instead.
+
+**Build:**
+
+- `sightline download dfl`: the DFL open data from figshare, pinned to one version, each file checked against figshare's MD5.
+- `sightline ingest dfl`: positions into the shared tracking table per half, with the referee and assistant referees as their own roles; the ball per half; events per match on tracking-table frames.
+- Per-dataset folders for raw data, Parquet, reports, code, tests and fixtures, and a dataset argument for `download` and `ingest`. SoccerTrack v2 moves into its own folders and is re-ingested into the shared schema.
+- `reports/ingest_report_dfl.md`, DFL findings in `DATA_NOTES.md` with every note labelled by dataset, DFL credit in `ATTRIBUTION.md`, and a 30 s DFL fixture with officials.
+
+**Done when:** all 7 DFL matches ingest with peak memory under 4 GB; one half loads from Parquet in under 2 s; the report shows the referee and both assistants in every frame of the matches that track them; SoccerTrack v2 still ingests into the same table; `make check` passes.
+
 ### M2 · Geometry and visibility engine (Dec 15–28)
 
 **Build:** `segments_blocked` in plain NumPy first as the reference, then in Numba; `contact_points`; `visibility_series` over the window; jitter Monte Carlo; frames with a missing official, A or B recorded as missing, never scored as 0.

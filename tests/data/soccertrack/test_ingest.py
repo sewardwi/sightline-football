@@ -1,4 +1,4 @@
-"""End-to-end ingest on a tiny dataset: Parquet per half, events per match, and the report."""
+"""End-to-end SoccerTrack v2 ingest on tiny files: Parquet per half, events per match, report."""
 
 from collections.abc import Callable
 from pathlib import Path
@@ -8,8 +8,8 @@ import polars as pl
 import pytest
 
 from sightline.config import load_config
-from sightline.data.download import allow_patterns
-from sightline.data.ingest import events_path, find_halves, ingest
+from sightline.data.soccertrack.download import allow_patterns
+from sightline.data.soccertrack.ingest import events_path, find_halves, ingest
 from sightline.data.tracks import TRACK_SCHEMA, half_path, read_half
 
 
@@ -51,13 +51,19 @@ def test_ingest_writes_tracks_events_and_report(raw_dir: Path, tmp_path: Path) -
     assert tracks["interpolated"].sum() == 3 + 1  # track 2's gap and track 3's 1-frame gap
 
     first = result.halves[0]
-    assert (first.video_frames, first.first_frame, first.last_frame, first.frame_holes) == (
+    assert (first.half_frames, first.first_frame, first.last_frame, first.frame_holes) == (
         25,
         0,
         19,
         0,
     )
-    assert first.tracks_per_role == {"player": 2, "goalkeeper": 0, "referee": 1, "other": 0}
+    assert first.tracks_per_role == {
+        "player": 2,
+        "goalkeeper": 0,
+        "referee": 1,
+        "assistant_referee": 0,
+        "other": 0,
+    }
     assert first.median_per_frame["referee"] == 1
     # 20 + 20 + 19 rows (track 3's last frame is missing, not a gap); track 2 is off the pitch.
     assert first.off_pitch_share == pytest.approx(20 / 59)
@@ -66,15 +72,16 @@ def test_ingest_writes_tracks_events_and_report(raw_dir: Path, tmp_path: Path) -
     assert events.select("half", "frame", "label").rows() == [(1, 3, "PASS"), (2, 4, "FREE KICK")]
 
     report = result.report_path.read_text()
-    assert result.report_path == reports / "ingest_report.md"
-    assert "Referee tracks across all halves: **2**." in report
+    assert result.report_path == reports / "ingest_report_soccertrack.md"
+    assert report.startswith("# Ingest report: SoccerTrack v2")
+    assert "Official tracks across all halves: **2**." in report
     assert "| 900001 | 1 | 25 | 20 | 0 to 19 | 0 |" in report
     assert "| 3 frames | 2 | filled |" in report
 
 
 def test_ingest_can_select_matches(raw_dir: Path, tmp_path: Path) -> None:
     assert find_halves(raw_dir, ["123"]) == []
-    with pytest.raises(FileNotFoundError, match="sightline download"):
+    with pytest.raises(FileNotFoundError, match="sightline download soccertrack"):
         ingest(load_config(), raw_dir, tmp_path / "p", tmp_path / "r", matches=["123"])
 
 

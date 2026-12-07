@@ -4,33 +4,47 @@
 
 Sightline measures how much of a foul a referee could actually see. For each incident it draws sight lines from the official's eye to the contact zone between two players, checks which ones other bodies block, and scores visibility frame by frame over the 2 seconds before contact.
 
-This repo is **Phase 0**: a 2D prototype built on open tracking data ([SoccerTrack v2](https://atomscott.github.io/SoccerTrack-v2/)), scheduled for Dec 2026 to Feb 2027 ahead of the MIT Sloan Sports Analytics Conference.
+This repo is **Phase 0**: a 2D prototype built on open tracking data, scheduled for Dec 2026 to Feb 2027 ahead of the MIT Sloan Sports Analytics Conference.
+
+## Datasets
+
+| Dataset | What it has | Phase 0 uses it for |
+| --- | --- | --- |
+| [SoccerTrack v2](https://atomscott.github.io/SoccerTrack-v2/) | 10 university matches: players on a 1.05 m × 0.68 m grid, ball-action events, video. No officials. | Player-only work |
+| [DFL open data](https://doi.org/10.6084/m9.figshare.28196177.v1) (Bassek et al. 2025) | 7 German professional matches: continuous positions, the ball, official DFL events. Two Bundesliga matches also track the referee and both assistants. | Scoring officials |
+
+Both are ingested into the same tracking table. Each dataset has its own folders (`data/raw/<dataset>/`, `data/parquet/<dataset>/`, `reports/ingest_report_<dataset>.md`), where `<dataset>` is `soccertrack` or `dfl`, and [docs/DATA_NOTES.md](docs/DATA_NOTES.md) labels every finding with the dataset it's about.
 
 ## What Phase 0 does
 
-- Ingests tracking and ball events for all 10 SoccerTrack v2 matches into Parquet.
+- Ingests tracking and events from both datasets into one Parquet tracking table: all 10 SoccerTrack v2 matches and all 7 DFL matches.
 - Models players as vertical cylinders and computes **V(t)**, the share of 25 contact-zone points the official can see at each frame.
 - Scores each incident: mean visibility V̄, visibility at contact, distance band, a placeholder viewing-quality score Q, and an uncertainty range from position jitter.
 - Generates candidate duels and provides a web tool for hand-tagging them.
 - Includes a demo viewer with a top-down replay, sight lines, a V(t) chart and an incident card.
 
-Phase 0 does **not** test whether visibility predicts referee errors, because the dataset has no expert verdicts on calls. That question is for Phase 1, which adds 3D skeletons and head orientation.
+Phase 0 does **not** test whether visibility predicts referee errors, because neither dataset has expert verdicts on calls. That question is for Phase 1, which adds 3D skeletons and head orientation.
 
 ## Status
 
-M0 (repo scaffold) and M1 (data ingest) are done: `make download ingest` turns all 20 SoccerTrack v2 halves into cleaned Parquet tracks and writes [reports/ingest_report.md](reports/ingest_report.md). Later pipeline commands are stubs that name the milestone that builds them. The [roadmap](docs/ROADMAP_PHASE0.md) lists all nine milestones and their acceptance criteria.
+M0 (repo scaffold), M1 (SoccerTrack v2 ingest) and M1b (DFL ingest) are done. `make download ingest` turns all 20 SoccerTrack v2 halves and all 14 DFL halves into cleaned Parquet tracks, and writes [reports/ingest_report_soccertrack.md](reports/ingest_report_soccertrack.md) and [reports/ingest_report_dfl.md](reports/ingest_report_dfl.md). Later pipeline commands are stubs that name the milestone that builds them. The [roadmap](docs/ROADMAP_PHASE0.md) lists the milestones and their acceptance criteria.
 
-**Data change:** SoccerTrack v2 doesn't track the referee or assistants (and its positions sit on a 1.05 m × 0.68 m grid), so officials will be scored on two Bundesliga matches from the DFL open dataset, which tracks all three officials. A DFL ingest is the next milestone. See [docs/DATA_NOTES.md](docs/DATA_NOTES.md).
+**Data change:** SoccerTrack v2 doesn't track the referee or assistants, so officials are scored on the two Bundesliga matches in the DFL open data, which track the referee and both assistants in every frame. M1b was added to the roadmap for that ingest. See [docs/DATA_NOTES.md](docs/DATA_NOTES.md).
 
 ## Quickstart
 
-You need [uv](https://docs.astral.sh/uv/); `make setup` installs Python 3.12 for you if it isn't already on your machine. Node.js is needed once the web app lands in M4. The dataset is gated on Hugging Face: accept its terms at [huggingface.co/datasets/atomscott/soccertrack-v2](https://huggingface.co/datasets/atomscott/soccertrack-v2), then run `uv run hf auth login` with a Read token. The raw GSR files total about 56 GB (2.7 GB per half), so check your disk space before `make download`; the cleaned Parquet is about 120 MB.
+You need [uv](https://docs.astral.sh/uv/); `make setup` installs Python 3.12 for you if it isn't already on your machine. Node.js is needed once the web app lands in M4.
+
+- **DFL** downloads from figshare with no account: 2.6 GB of XML, and about 200 MB of Parquet once ingested.
+- **SoccerTrack v2** is gated on Hugging Face: accept its terms at [huggingface.co/datasets/atomscott/soccertrack-v2](https://huggingface.co/datasets/atomscott/soccertrack-v2), then run `uv run hf auth login` with a Read token. Its raw GSR files total about 56 GB (2.7 GB per half), so check your disk space; the cleaned Parquet is about 130 MB.
+
+`make download` and `make ingest` work on both datasets; add `DATASETS=dfl` (or `DATASETS=soccertrack`) for one. The CLI takes the dataset as an argument: `uv run sightline ingest dfl --match J03WMX`.
 
 ```sh
 make setup        # install Python 3.12 and dependencies into .venv
 make check        # ruff, mypy and pytest
-make download     # fetch SoccerTrack v2 tracking (GSR) and events (BAS)
-make ingest       # clean tracks into data/parquet/, write the ingest report
+make download     # fetch both datasets into data/raw/<dataset>/
+make ingest       # clean tracks into data/parquet/<dataset>/, write the ingest reports
 make candidates   # generate candidate duels for tagging                    (M3)
 make serve        # start the tagging tool                                  (M4)
 make score        # score every confirmed incident                          (M5)
@@ -42,7 +56,7 @@ Run `make` on its own to list targets, or `uv run sightline --help` to list CLI 
 
 ## Workflow
 
-Each change happens on its own branch (one per milestone, such as `m1-ingest`) and merges into `main` through a pull request. [CI](.github/workflows/ci.yml) runs `make setup` and `make check` on every pull request and every push to `main`; merge once it's green.
+Each change happens on its own branch (one per milestone, such as `m1b-dfl-ingest`) and merges into `main` through a pull request. [CI](.github/workflows/ci.yml) runs `make setup` and `make check` on every pull request and every push to `main`; merge once it's green.
 
 ## Stack
 
@@ -52,9 +66,9 @@ Python 3.12 with a Typer CLI (`sightline`), NumPy and Numba for ray–cylinder t
 
 - [Phase 0 roadmap](docs/ROADMAP_PHASE0.md): scope, the visibility formula, data quirks, interfaces, milestones, tests and the exit gate.
 - [CLAUDE.md](CLAUDE.md): working rules for Claude Code sessions.
-- [Data notes](docs/DATA_NOTES.md): what the real data files contain (written in M1).
+- [Data notes](docs/DATA_NOTES.md): what each dataset's real files contain, labelled by dataset.
 - [Decisions](docs/DECISIONS.md): assumptions and deviations from the roadmap, one line each.
 
 ## Data and attribution
 
-SoccerTrack v2 data is licensed CC BY 4.0 and its code is MIT, so commercial use is allowed with attribution. [ATTRIBUTION.md](ATTRIBUTION.md) has the credit line and citation. Downloaded data lives in `data/` and stays out of git.
+Both datasets are licensed CC BY 4.0 (SoccerTrack v2's code is MIT), so commercial use is allowed with attribution. [ATTRIBUTION.md](ATTRIBUTION.md) has each dataset's credit line and citation. Downloaded data lives in `data/` and stays out of git; the only dataset content in the repo is a 30 s test clip from each.

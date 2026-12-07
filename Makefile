@@ -3,6 +3,9 @@
 
 UV ?= uv
 RUN := $(UV) run --locked
+# Datasets that download and ingest work on: soccertrack (SoccerTrack v2), dfl (DFL).
+# For one only: `make download DATASETS=dfl`.
+DATASETS ?= soccertrack dfl
 
 .DEFAULT_GOAL := help
 .PHONY: help setup check format download ingest candidates serve score figures demo
@@ -23,11 +26,11 @@ format: ## Apply ruff formatting and safe lint fixes
 	$(RUN) ruff format .
 	$(RUN) ruff check --fix .
 
-download: ## Fetch SoccerTrack v2 into data/raw/ (needs a Hugging Face login)
-	$(RUN) sightline download
+download: ## Fetch DATASETS into data/raw/<dataset>/ (SoccerTrack needs a Hugging Face login)
+	for dataset in $(DATASETS); do $(RUN) sightline download $$dataset || exit 1; done
 
-ingest: ## Clean tracks into data/parquet/ and write reports/ingest_report.md
-	$(RUN) sightline ingest
+ingest: ## Ingest DATASETS into data/parquet/<dataset>/ and reports/ingest_report_<dataset>.md
+	for dataset in $(DATASETS); do $(RUN) sightline ingest $$dataset || exit 1; done
 
 candidates: ## Generate candidate duels for tagging (M3)
 	$(RUN) sightline candidates
