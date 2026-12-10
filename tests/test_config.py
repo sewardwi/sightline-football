@@ -102,6 +102,7 @@ def test_derived_counts(raw: dict[str, Any]) -> None:
         ),
         pytest.param([("scoring.bands", [])], id="no bands"),
         pytest.param([("uncertainty.n_draws", 0)], id="no jitter draws"),
+        pytest.param([("uncertainty.seed", -1)], id="negative seed"),
         pytest.param(
             [("uncertainty.low_percentile", 90), ("uncertainty.high_percentile", 10)],
             id="percentiles reversed",

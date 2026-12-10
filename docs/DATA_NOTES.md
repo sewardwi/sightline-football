@@ -170,10 +170,26 @@ Checked 2026-12-06 against figshare version 1 (CC BY 4.0, open download, 21 file
 - A `Foul`'s `EventTime` is a median 0.2 s before the nearest moment the ball goes dead, and within 2 s of one for 64% of fouls. The contact itself comes before the whistle, by an amount the data doesn't give.
 - The events table keeps `frame` (nearest to `EventTime`) and `synced_frame` (from `CalculatedFrame`) side by side. 15 events, mostly kick-offs, are logged just outside the tracked halves; their `frame` is null.
 
+### DFL: how close officials and players get
+
+Checked 2026-12-09 on the four halves that track officials (J03WMX and J03WN1), for M2's edge cases:
+
+- **No two opposing players ever share an exact position** (0 frames in all four halves), so the contact zone's A→B direction is always defined. Unlike SoccerTrack v2's grid, where opponents share a cell 5% of the time.
+- **An official is sometimes within 0.30 m (one body radius) of a player**, and the other person is always a player. In those frames the official's eye lies inside that player's cylinder.
+
+| Half | Frames | Referee frames within 0.30 m | Assistant frames within 0.30 m | Referee share |
+| --- | ---: | ---: | ---: | ---: |
+| J03WMX 1st | 70,708 | 106 | 0 | 0.15% |
+| J03WMX 2nd | 75,259 | 59 | 0 | 0.08% |
+| J03WN1 1st | 69,288 | 208 | 28 | 0.30% |
+| J03WN1 2nd | 72,273 | 466 | 176 | 0.64% |
+
+The closest is 0.00 m (J03WN1 2nd). Two real bodies can't be this close together, so these frames show tracking error.
+
 ## Implications for later milestones
 
 - **[SoccerTrack v2] Officials:** it can't be used to score them. M5 scores the two DFL Bundesliga matches instead.
-- **[SoccerTrack v2] M2 / M3:** with opponents in the same cell 5% of the time, the A→B direction (and so the contact zone's orientation) is undefined for some duels. The 1.0 m proximity threshold is finer than the 1.05 m x grid.
+- **[SoccerTrack v2] M2 / M3:** with opponents in the same cell 5% of the time, the A→B direction (and so the contact zone's orientation) is undefined for some duels; the M2 engine leaves such frames unscored and reports them missing. The 1.0 m proximity threshold is finer than the 1.05 m x grid.
 - **[SoccerTrack v2] M1 / M3:** a 5-frame centred-difference velocity on stepped positions alternates between 0 and about 6.5 m/s (one 1.05 m cell in 0.16 s). Speeds need smoothing over a longer window before the closing-speed and stoppage thresholds mean anything.
 - **[SoccerTrack v2] Identity:** re-link players across halves by more than `player_id` (it changes for many players at half-time).
 - **[SoccerTrack v2] Uncertainty:** the 0.3 m position jitter in the config matches the grid's quantisation error in x, and overstates it in y.
@@ -181,3 +197,4 @@ Checked 2026-12-06 against figshare version 1 (CC BY 4.0, open download, 21 file
 - **[DFL] M3:** `BallStatus` gives dead-ball moments directly, so the roadmap's "mean player speed under 1.5 m/s for 2 s" stoppage rule isn't needed for DFL.
 - **[DFL] M4:** there is no video, so the tagger's video panel has nothing to show for DFL matches.
 - **[DFL] Uncertainty:** positions are continuous at 1 cm resolution; the 0.3 m jitter is a statement about tracking error, not quantisation.
+- **[DFL] M2 / M5:** in the 0.1–0.6% of frames where the referee is within 0.30 m of a player, the eye is inside that player's cylinder and, under the roadmap's rules, that player blocks every sight line it isn't excluded from. Whether a body should also never block an eye inside its footprint is an open question in `DECISIONS.md`.

@@ -1,6 +1,7 @@
 """Track cleaning, shared by every dataset: sort, de-duplicate, fill short gaps, velocity."""
 
 import itertools
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +11,14 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from sightline.config import TrackingConfig
-from sightline.data.tracks import TRACK_SCHEMA, clean_tracks, read_frames, read_half, write_half
+from sightline.data.tracks import (
+    TRACK_SCHEMA,
+    HalfTrack,
+    clean_tracks,
+    read_frames,
+    read_half,
+    write_half,
+)
 
 CFG = TrackingConfig(fps=25, max_interp_gap_frames=5, velocity_window_frames=5)
 
@@ -136,3 +144,53 @@ def test_original_rows_survive_and_fills_stay_inside_short_gaps(
     gaps = [b - a - 1 for a, b in itertools.pairwise(known)]
     assert stats.rows_interpolated == sum(g for g in gaps if 0 < g <= CFG.max_interp_gap_frames)
     assert sorted(stats.long_gaps) == sorted(g for g in gaps if g > CFG.max_interp_gap_frames)
+
+
+def _half(*tracks: pl.DataFrame) -> pl.DataFrame:
+    df, _ = clean_tracks(pl.concat(tracks), CFG)
+    return df
+
+
+def test_half_track_indexes_one_half_by_frame(tmp_path: Path) -> None:
+    df = _half(_raw([5, 6, 7, 8], [0.0] * 4, track_id=2), _raw([6, 7, 9], [1.0] * 3, track_id=1))
+    track = HalfTrack(df)
+    assert (track.match_id, track.half) == ("m", 1)
+    assert track.track_ids == (1, 2)
+    assert track.role(2) == "player"
+    window = track.frames(6, 7)
+    assert window.select("frame", "track_id").rows() == [(6, 1), (6, 2), (7, 1), (7, 2)]
+    assert dict(window.schema) == TRACK_SCHEMA
+    assert track.frames(20, 30).height == 0
+    assert track.frames(-10, 5).height == 1
+
+    path = tmp_path / "m_1.parquet"
+    write_half(df, path)
+    assert HalfTrack.read(path).frames(0, 100).equals(track.frames(0, 100))
+
+
+def test_half_track_rejects_an_unknown_track() -> None:
+    track = HalfTrack(_half(_raw([0, 1], [0.0, 0.0])))
+    with pytest.raises(ValueError, match="track 9"):
+        track.role(9)
+
+
+@pytest.mark.parametrize(
+    "tables",
+    [
+        pytest.param(lambda: [_raw([0], [0.0]).clear()], id="empty"),
+        pytest.param(
+            lambda: [_raw([0], [0.0]), _raw([0], [0.0], track_id=2).with_columns(half=2)],
+            id="two halves",
+        ),
+        pytest.param(
+            lambda: [_raw([0], [0.0]), _raw([1], [0.0]).with_columns(role=pl.lit("referee"))],
+            id="a track with two roles",
+        ),
+    ],
+)
+def test_half_track_rejects_a_table_that_is_not_one_clean_half(
+    tables: Callable[[], list[pl.DataFrame]],
+) -> None:
+    raw = pl.concat(tables(), how="vertical_relaxed")
+    with pytest.raises(ValueError, match=r"\w"):
+        HalfTrack(_half(raw))

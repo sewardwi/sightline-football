@@ -7,11 +7,14 @@ SoccerTrack v2's integer `player_id`, or a DFL `PersonId` such as "DFL-OBJ-0002D
 Cleaning sorts and
 de-duplicates rows, fills short gaps by linear interpolation (marking the filled rows),
 and adds velocity by centred difference. Every threshold comes from `TrackingConfig`.
+`HalfTrack` holds one cleaned half, indexed by frame, for the visibility engine.
 """
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Self
 
+import numpy as np
 import polars as pl
 
 from sightline.config import TrackingConfig
@@ -155,3 +158,51 @@ def read_frames(path: Path, first: int, last: int) -> pl.DataFrame:
     """Read only frames `first` to `last` (inclusive) of a half, sorted by frame then track."""
     frames = pl.scan_parquet(path).filter(pl.col("frame").is_between(first, last))
     return frames.collect().cast(TRACK_SCHEMA).sort("frame", "track_id")  # type: ignore[arg-type]
+
+
+class HalfTrack:
+    """One match half's cleaned tracking table, sorted and indexed by frame.
+
+    Rows are sorted by frame, then track, so a window of frames is a contiguous slice.
+    Each track must keep one role all half.
+    """
+
+    def __init__(self, table: pl.DataFrame) -> None:
+        table = table.select(list(TRACK_SCHEMA)).cast(TRACK_SCHEMA)  # type: ignore[arg-type]
+        halves = table.select("match_id", "half").unique()
+        if halves.height != 1:
+            raise ValueError(f"a HalfTrack holds exactly one match half, not {halves.height}")
+        match_id, half = halves.row(0)
+        roles = table.select("track_id", "role").unique()
+        if roles["track_id"].n_unique() != roles.height:
+            raise ValueError(f"{match_id} half {half}: some tracks change role during the half")
+        self.match_id: str = match_id
+        self.half: int = half
+        self.table = table.sort("frame", "track_id")
+        self._frames = self.table["frame"].to_numpy()
+        self._roles: dict[int, str] = dict(roles.sort("track_id").iter_rows())
+
+    @classmethod
+    def read(cls, path: Path) -> Self:
+        """Load a half written by `write_half`."""
+        return cls(read_half(path))
+
+    @property
+    def track_ids(self) -> tuple[int, ...]:
+        """Every track in the half, in ascending order."""
+        return tuple(self._roles)
+
+    def role(self, track_id: int) -> str:
+        """The role of a track; ValueError if the half has no such track."""
+        try:
+            return self._roles[track_id]
+        except KeyError:
+            raise ValueError(
+                f"track {track_id} is not in {self.match_id} half {self.half}"
+            ) from None
+
+    def frames(self, first: int, last: int) -> pl.DataFrame:
+        """Rows for frames `first` to `last` inclusive, sorted by frame, then track."""
+        start = int(np.searchsorted(self._frames, first, side="left"))
+        stop = int(np.searchsorted(self._frames, last, side="right"))
+        return self.table.slice(start, max(stop - start, 0))
