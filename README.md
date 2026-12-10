@@ -27,7 +27,7 @@ Phase 0 does **not** test whether visibility predicts referee errors, because ne
 
 ## Status
 
-M0 (repo scaffold), M1 (SoccerTrack v2 ingest) and M1b (DFL ingest) are done. `make download ingest` turns all 20 SoccerTrack v2 halves and all 14 DFL halves into cleaned Parquet tracks, and writes [reports/ingest_report_soccertrack.md](reports/ingest_report_soccertrack.md) and [reports/ingest_report_dfl.md](reports/ingest_report_dfl.md). Later pipeline commands are stubs that name the milestone that builds them. The [roadmap](docs/ROADMAP_PHASE0.md) lists the milestones and their acceptance criteria.
+M0 (repo scaffold), M1 (SoccerTrack v2 ingest), M1b (DFL ingest) and M2 (geometry and visibility engine) are done. `make download ingest` turns all 20 SoccerTrack v2 halves and all 14 DFL halves into cleaned Parquet tracks, and writes [reports/ingest_report_soccertrack.md](reports/ingest_report_soccertrack.md) and [reports/ingest_report_dfl.md](reports/ingest_report_dfl.md). The engine (`sightline.visibility.engine.visibility_series`) computes V(t) for one official and incident, plus its spread under 64 position-jitter draws, in about 15 ms; it has no CLI command until M5's `sightline score`. Later pipeline commands are stubs that name the milestone that builds them. The [roadmap](docs/ROADMAP_PHASE0.md) lists the milestones and their acceptance criteria.
 
 **Data change:** SoccerTrack v2 doesn't track the referee or assistants, so officials are scored on the two Bundesliga matches in the DFL open data, which track the referee and both assistants in every frame. M1b was added to the roadmap for that ingest. See [docs/DATA_NOTES.md](docs/DATA_NOTES.md).
 
