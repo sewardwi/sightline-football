@@ -56,12 +56,13 @@ def read_gsr(path: Path, match_id: str, half: int) -> GsrRead:
     """Stream every `object` annotation of one half into the raw tracking table.
 
     Frame is the 0-based video frame, from the last six digits of `image_id` minus one.
-    Records with a null pitch position are skipped and counted.
+    `person_id` is the record's integer `player_id` written as a string. Records with a
+    null pitch position are skipped and counted.
     """
     info = read_gsr_info(path)
     prefix = "3" + info.sequence_id
 
-    frames, tracks, player_ids = array("i"), array("i"), array("q")
+    frames, tracks, player_ids = array("i"), array("i"), array("q")  # player_id: GSR's int
     roles, jerseys, teams = array("b"), array("b"), array("b")
     xs, ys = array("f"), array("f")
     skipped = 0
@@ -102,7 +103,7 @@ def read_gsr(path: Path, match_id: str, half: int) -> GsrRead:
             "half": np.full(n, half, dtype=np.int8),
             "frame": np.frombuffer(frames, dtype=np.int32),
             "track_id": np.frombuffer(tracks, dtype=np.int32),
-            "player_id": np.frombuffer(player_ids, dtype=np.int64),
+            "person_id": np.frombuffer(player_ids, dtype=np.int64),
             "role": np.asarray(ROLES)[np.frombuffer(roles, dtype=np.int8)],
             "jersey": np.frombuffer(jerseys, dtype=np.int8),
             "team": np.asarray(("", *TEAMS))[np.frombuffer(teams, dtype=np.int8) + 1],
@@ -111,7 +112,7 @@ def read_gsr(path: Path, match_id: str, half: int) -> GsrRead:
         }
     )
     table = raw.with_columns(
-        pl.when(pl.col("player_id") >= 0).then(pl.col("player_id")).alias("player_id"),
+        pl.when(pl.col("person_id") >= 0).then(pl.col("person_id")).cast(pl.String),
         pl.when(pl.col("jersey") >= 0).then(pl.col("jersey")).alias("jersey"),
         pl.when(pl.col("team") != "").then(pl.col("team")).alias("team"),
     ).cast(RAW_SCHEMA)  # type: ignore[arg-type]

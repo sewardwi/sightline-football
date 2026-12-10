@@ -1,4 +1,4 @@
-"""Small SoccerTrack v2 files with the exact shape of the real ones (see docs/DATA_NOTES.md)."""
+"""SoccerTrack v2: small files with the exact shape of the real ones (see docs/DATA_NOTES.md)."""
 
 import json
 from collections.abc import Callable, Sequence

@@ -1,11 +1,11 @@
-"""Streaming GSR reader: object records become 0-based-frame rows of the raw tracking table."""
+"""SoccerTrack v2 GSR reader: object records become 0-based-frame rows of the raw tracking table."""
 
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-from sightline.data.gsr import read_gsr, read_gsr_info
+from sightline.data.soccertrack.gsr import read_gsr, read_gsr_info
 from sightline.data.tracks import RAW_SCHEMA
 
 
@@ -27,11 +27,11 @@ def test_reads_objects_with_zero_based_frames(
     assert result.info.seq_length == 5
     assert dict(result.table.schema) == RAW_SCHEMA
     assert result.table.select(
-        "frame", "track_id", "role", "jersey", "team", "player_id"
+        "frame", "track_id", "role", "jersey", "team", "person_id"
     ).rows() == [
-        (0, 1, "player", 12, "left", 170959),
-        (1, 1, "player", 12, "left", 170959),
-        (1, 3, "goalkeeper", 51, "right", 170961),
+        (0, 1, "player", 12, "left", "170959"),
+        (1, 1, "player", 12, "left", "170959"),
+        (1, 3, "goalkeeper", 51, "right", "170961"),
     ]
     assert result.table["x_m"].to_list() == pytest.approx([-23.1, -22.05, 47.25])
 
@@ -41,7 +41,7 @@ def test_missing_identity_fields_become_null(
 ) -> None:
     path = gsr_writer(tmp_path / "h.json", [(0, 9, "referee", "", None, None, 0.0, 0.0)])
     row = read_gsr(path, "m", 1).table.row(0, named=True)
-    assert (row["role"], row["jersey"], row["team"], row["player_id"]) == (
+    assert (row["role"], row["jersey"], row["team"], row["person_id"]) == (
         "referee",
         None,
         None,

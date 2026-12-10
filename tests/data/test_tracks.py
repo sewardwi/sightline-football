@@ -1,4 +1,4 @@
-"""Track cleaning: sort, de-duplicate, fill short gaps, centred-difference velocity."""
+"""Track cleaning, shared by every dataset: sort, de-duplicate, fill short gaps, velocity."""
 
 import itertools
 from pathlib import Path
@@ -23,7 +23,7 @@ def _raw(frames: list[int], xs: list[float], track_id: int = 1, ys: list[float] 
             "half": [1] * n,
             "frame": frames,
             "track_id": [track_id] * n,
-            "player_id": [1000 + track_id] * n,
+            "person_id": [str(1000 + track_id)] * n,
             "role": ["player"] * n,
             "jersey": [7] * n,
             "team": ["left"] * n,
@@ -68,8 +68,8 @@ def test_filled_rows_copy_identity_from_the_row_before() -> None:
     df, _ = clean_tracks(_raw([10, 12], [0.0, 1.0], track_id=4), CFG)
     filled = df.filter(pl.col("interpolated"))
     assert filled.select(
-        "match_id", "half", "track_id", "player_id", "role", "jersey", "team"
-    ).rows() == [("m", 1, 4, 1004, "player", 7, "left")]
+        "match_id", "half", "track_id", "person_id", "role", "jersey", "team"
+    ).rows() == [("m", 1, 4, "1004", "player", 7, "left")]
 
 
 def test_velocity_is_exact_for_constant_speed() -> None:

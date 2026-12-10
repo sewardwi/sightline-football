@@ -35,11 +35,25 @@ class _Section(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
 
-class DatasetConfig(_Section):
-    """The Hugging Face dataset and the exact revision to download."""
+class SoccerTrackConfig(_Section):
+    """SoccerTrack v2: the Hugging Face dataset and the exact revision to download."""
 
     repo_id: Annotated[str, Field(min_length=1)]
     revision: Annotated[str, Field(min_length=1)]
+
+
+class DflConfig(_Section):
+    """DFL open data (Bassek et al. 2025): the figshare article and the exact version."""
+
+    figshare_article_id: PositiveInt
+    figshare_version: PositiveInt
+
+
+class DatasetsConfig(_Section):
+    """Where each source dataset is downloaded from, one section per dataset."""
+
+    soccertrack: SoccerTrackConfig
+    dfl: DflConfig
 
 
 class TrackingConfig(_Section):
@@ -169,7 +183,7 @@ class LowConfidenceConfig(_Section):
 class Config(_Section):
     """The whole of config/default.yaml."""
 
-    dataset: DatasetConfig
+    datasets: DatasetsConfig
     tracking: TrackingConfig
     pitch: PitchConfig
     body: BodyConfig

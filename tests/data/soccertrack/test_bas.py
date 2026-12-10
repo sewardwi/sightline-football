@@ -1,4 +1,4 @@
-"""BAS loader: half-relative 0-based frames, and a loud failure on anything unexpected."""
+"""SoccerTrack v2 BAS loader: half-relative 0-based frames; loud failure on anything unexpected."""
 
 from collections.abc import Callable
 from pathlib import Path
@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from sightline.data.bas import EVENT_SCHEMA, read_bas
+from sightline.data.soccertrack.bas import EVENT_SCHEMA, read_bas
 
 
 def test_reads_events_with_zero_based_frames(
@@ -19,8 +19,8 @@ def test_reads_events_with_zero_based_frames(
     )
     events = read_bas(path, fps=25)
     assert dict(events.schema) == EVENT_SCHEMA
-    assert events.select("half", "frame", "position_ms", "label", "team", "player_id").rows() == [
-        (1, 16, 640, "PASS", "left", 7),
+    assert events.select("half", "frame", "position_ms", "label", "team", "person_id").rows() == [
+        (1, 16, 640, "PASS", "left", "7"),
         (2, 19, 760, "PLAYER SUCCESSFUL TACKLE", "right", None),
     ]
 

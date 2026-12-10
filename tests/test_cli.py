@@ -13,7 +13,8 @@ from typer.testing import CliRunner
 
 from sightline import __version__, paths
 from sightline.cli import app
-from sightline.data import download as download_module
+from sightline.data.dfl import download as dfl_download
+from sightline.data.soccertrack import download as soccertrack_download
 
 runner = CliRunner()
 
@@ -62,33 +63,62 @@ def test_stub_names_its_milestone_and_fails(args: list[str], milestone: str) -> 
     assert f"milestone {milestone}" in result.output
 
 
-def test_download_passes_matches_and_videos(
+def test_download_soccertrack_passes_matches_and_videos(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     calls = []
     monkeypatch.setattr(paths, "RAW_DIR", tmp_path)
     monkeypatch.setattr(
-        download_module,
+        soccertrack_download,
         "download",
         lambda cfg, dest, matches, videos: calls.append((dest, matches, videos)),
     )
-    result = runner.invoke(app, ["download", "--match", "117093", "--video", "117093"])
+    args = ["download", "soccertrack", "--match", "117093", "--video", "117093"]
+    result = runner.invoke(app, args)
     assert result.exit_code == 0, result.output
-    assert calls == [(tmp_path, ["117093"], ["117093"])]
+    assert calls == [(tmp_path / "soccertrack", ["117093"], ["117093"])]
 
 
-def test_ingest_without_data_says_to_download(
+def test_download_dfl_goes_to_its_own_folder(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls = []
+    monkeypatch.setattr(paths, "RAW_DIR", tmp_path)
+    monkeypatch.setattr(
+        dfl_download,
+        "download",
+        lambda cfg, dest, matches, on_file: calls.append((cfg.figshare_version, dest, matches)),
+    )
+    result = runner.invoke(app, ["download", "dfl", "--match", "J03WMX"])
+    assert result.exit_code == 0, result.output
+    assert calls == [(1, tmp_path / "dfl", ["J03WMX"])]
+
+
+def test_download_dfl_has_no_video(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(paths, "RAW_DIR", tmp_path)
+    result = runner.invoke(app, ["download", "dfl", "--video", "J03WMX"])
+    assert result.exit_code == 2
+    assert "SoccerTrack v2 only" in result.output
+
+
+def test_download_needs_a_known_dataset() -> None:
+    assert runner.invoke(app, ["download"]).exit_code == 2
+    assert runner.invoke(app, ["download", "statsbomb"]).exit_code == 2
+
+
+@pytest.mark.parametrize("dataset", ["soccertrack", "dfl"])
+def test_ingest_without_data_says_to_download(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, dataset: str
 ) -> None:
     for name in ("RAW_DIR", "PARQUET_DIR", "REPORTS_DIR"):
         monkeypatch.setattr(paths, name, tmp_path / name.lower())
-    result = runner.invoke(app, ["ingest"])
+    result = runner.invoke(app, ["ingest", dataset])
     assert result.exit_code == 1
-    assert "sightline download" in result.output
+    assert f"sightline download {dataset}" in result.output
 
 
 def test_config_option_rejects_a_missing_file(tmp_path: Path) -> None:
-    result = runner.invoke(app, ["--config", str(tmp_path / "nope.yaml"), "ingest"])
+    result = runner.invoke(app, ["--config", str(tmp_path / "nope.yaml"), "ingest", "dfl"])
     assert result.exit_code == 2
 
 

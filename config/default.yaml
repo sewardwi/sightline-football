@@ -5,12 +5,16 @@
 # from docs/ROADMAP_PHASE0.md: log any change in docs/DECISIONS.md.
 # src/sightline/config.py validates this file; unknown keys are errors.
 
-dataset:                         # where `sightline download` fetches SoccerTrack v2 from
-  repo_id: "atomscott/soccertrack-v2"
-  revision: "325bd4c57ee8e135ab652f3921d274526ada496b"   # release v1.2, pinned for reproducibility
+datasets:                        # where `sightline download <dataset>` fetches each dataset from
+  soccertrack:                   # SoccerTrack v2, Hugging Face (gated: needs a login)
+    repo_id: "atomscott/soccertrack-v2"
+    revision: "325bd4c57ee8e135ab652f3921d274526ada496b"   # release v1.2, pinned for reproducibility
+  dfl:                           # DFL open data (Bassek et al. 2025), figshare (open)
+    figshare_article_id: 28196177
+    figshare_version: 1          # figshare versions never change once published
 
 tracking:
-  fps: 25                       # SoccerTrack v2 frame rate; confirmed in M1 (docs/DATA_NOTES.md)
+  fps: 25                        # both datasets; confirmed in M1 (SoccerTrack) and M1b (DFL)
   max_interp_gap_frames: 5       # interpolate gaps up to this long; flag longer ones
   velocity_window_frames: 5      # centred difference from t − 2 to t + 2; must be odd
 

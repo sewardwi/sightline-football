@@ -5,6 +5,7 @@ milestone builds it and exits with status 1, so a `make` pipeline stops instead 
 silently passing.
 """
 
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -12,6 +13,7 @@ import typer
 
 from sightline import __version__, paths
 from sightline.config import DEFAULT_CONFIG_PATH, Config, load_config
+from sightline.data.datasets import Dataset, dataset_dir
 
 app = typer.Typer(
     name="sightline",
@@ -59,6 +61,9 @@ def main(
     ctx.obj = config
 
 
+DatasetArgument = Annotated[
+    Dataset, typer.Argument(help="Which dataset: soccertrack (SoccerTrack v2) or dfl (DFL).")
+]
 MatchOption = Annotated[
     list[str] | None,
     typer.Option("--match", help="Only this match id; repeat for more. Default: all matches."),
@@ -68,56 +73,108 @@ MatchOption = Annotated[
 @app.command()
 def download(
     ctx: typer.Context,
+    dataset: DatasetArgument,
     match: MatchOption = None,
     video: Annotated[
         list[str] | None,
-        typer.Option("--video", help="Also fetch this match's videos (~7 GB); repeatable."),
+        typer.Option(
+            "--video", help="SoccerTrack v2 only: also fetch this match's videos (~7 GB)."
+        ),
     ] = None,
 ) -> None:
-    """Fetch SoccerTrack v2 game state, ball-action events and ball tracks into data/raw/."""
+    """Fetch a dataset's raw files into data/raw/<dataset>/.
+
+    soccertrack: game state, ball-action events and ball tracks from Hugging Face.
+
+    dfl: match information, events and positions from figshare, MD5-checked.
+    """
+    cfg = _config(ctx)
+    dest = dataset_dir(paths.RAW_DIR, dataset)
+    if dataset is Dataset.DFL:
+        if video:
+            typer.echo("--video applies to SoccerTrack v2 only; DFL has no video.", err=True)
+            raise typer.Exit(code=2)
+        _download_dfl(cfg, dest, match or ())
+    else:
+        _download_soccertrack(cfg, dest, match or (), video or ())
+    typer.echo(f"Downloaded {dataset.display_name} to {dest}")
+
+
+def _download_soccertrack(
+    cfg: Config, dest: Path, matches: Sequence[str], videos: Sequence[str]
+) -> None:
     from huggingface_hub.errors import GatedRepoError
 
-    from sightline.data.download import download as fetch
+    from sightline.data.soccertrack import download as soccertrack_download
 
-    cfg = _config(ctx)
+    repo_id = cfg.datasets.soccertrack.repo_id
     try:
-        fetch(cfg.dataset, paths.RAW_DIR, match or (), video or ())
+        soccertrack_download.download(cfg.datasets.soccertrack, dest, matches, videos)
     except GatedRepoError:
         typer.echo(
-            f"No access to {cfg.dataset.repo_id}. Accept its terms at "
-            f"https://huggingface.co/datasets/{cfg.dataset.repo_id}, then run "
+            f"No access to {repo_id}. Accept its terms at "
+            f"https://huggingface.co/datasets/{repo_id}, then run "
             "`uv run hf auth login` with a Read token.",
             err=True,
         )
         raise typer.Exit(code=1) from None
-    typer.echo(f"Downloaded to {paths.RAW_DIR}")
+
+
+def _download_dfl(cfg: Config, dest: Path, matches: Sequence[str]) -> None:
+    from sightline.data.dfl import download as dfl_download
+
+    def progress(f: dfl_download.RemoteFile, fetched: bool) -> None:
+        state = "downloaded" if fetched else "already here"
+        size = f"{f.size / 1e6:,.1f} MB" if f.size >= 1e6 else f"{f.size / 1e3:,.1f} kB"
+        typer.echo(f"{f.name}: {state} ({size}, MD5 checked)")
+
+    try:
+        dfl_download.download(cfg.datasets.dfl, dest, matches, progress)
+    except ValueError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from None
 
 
 @app.command()
-def ingest(ctx: typer.Context, match: MatchOption = None) -> None:
-    """Convert game state to cleaned Parquet tracks, load events, and write the ingest report."""
-    from sightline.data.ingest import HalfSummary
-    from sightline.data.ingest import ingest as run_ingest
+def ingest(ctx: typer.Context, dataset: DatasetArgument, match: MatchOption = None) -> None:
+    """Convert a dataset to cleaned Parquet tracks and events, and write its ingest report.
+
+    Reads data/raw/<dataset>/, writes data/parquet/<dataset>/ and
+    reports/ingest_report_<dataset>.md.
+    """
+    from sightline.data.dfl.ingest import ingest as ingest_dfl
+    from sightline.data.soccertrack.ingest import ingest as ingest_soccertrack
+    from sightline.data.summary import HalfSummary, IngestOutcome
+
+    run_ingest: Callable[..., IngestOutcome] = (
+        ingest_dfl if dataset is Dataset.DFL else ingest_soccertrack
+    )
 
     def progress(h: HalfSummary) -> None:
         typer.echo(f"{h.match_id} half {h.half}: {h.rows:,} rows, {h.frames_with_people:,} frames")
 
+    parquet_dir = dataset_dir(paths.PARQUET_DIR, dataset)
     try:
         result = run_ingest(
-            _config(ctx), paths.RAW_DIR, paths.PARQUET_DIR, paths.REPORTS_DIR, match or (), progress
+            _config(ctx),
+            dataset_dir(paths.RAW_DIR, dataset),
+            parquet_dir,
+            paths.REPORTS_DIR,
+            match or (),
+            progress,
         )
     except FileNotFoundError as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(code=1) from None
     typer.echo(
-        f"Ingested {len(result.halves)} halves to {paths.PARQUET_DIR}; "
+        f"Ingested {len(result.halves)} {dataset.display_name} halves to {parquet_dir}; "
         f"peak memory {result.peak_memory_bytes / 1e9:.2f} GB. Report: {result.report_path}"
     )
 
 
 @app.command()
 def candidates() -> None:
-    """Generate candidate duels from BAS events and player proximity. Stub until M3."""
+    """Generate candidate duels from events and player proximity. Stub until M3."""
     _not_built("candidates", "M3")
 
 

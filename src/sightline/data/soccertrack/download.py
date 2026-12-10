@@ -9,7 +9,7 @@ its terms at https://huggingface.co/datasets/atomscott/soccertrack-v2.
 from collections.abc import Sequence
 from pathlib import Path
 
-from sightline.config import DatasetConfig
+from sightline.config import SoccerTrackConfig
 
 # Per match: game state, events, ball track, and the provider's period metadata.
 _MATCH_PATTERNS = (
@@ -31,9 +31,9 @@ def allow_patterns(matches: Sequence[str], videos: Sequence[str]) -> list[str]:
 
 
 def download(
-    cfg: DatasetConfig, dest: Path, matches: Sequence[str] = (), videos: Sequence[str] = ()
+    cfg: SoccerTrackConfig, dest: Path, matches: Sequence[str] = (), videos: Sequence[str] = ()
 ) -> Path:
-    """Fetch the dataset into `dest`, skipping files already there."""
+    """Fetch the dataset into `dest` (data/raw/soccertrack/), skipping files already there."""
     from huggingface_hub import snapshot_download  # imported here: slow, and only needed here
 
     dest.mkdir(parents=True, exist_ok=True)

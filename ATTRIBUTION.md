@@ -1,25 +1,27 @@
 # Attribution
 
+Sightline is built and tested on two open datasets, both licensed under the [Creative Commons Attribution 4.0 International licence (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/), which allows academic and commercial use with attribution. `make download` fetches them into `data/raw/<dataset>/`, which git ignores. Each section below covers one dataset: what it is, the only content from it in this repository, and the credit line to use.
+
+**Derived material.** Anything Sightline shows or publishes that comes from either dataset, such as demo replays, incident cards, figures and tables, is adapted material and must carry that dataset's credit line below, with a link to the licence where the medium allows. Material that uses both datasets carries both lines.
+
 ## SoccerTrack v2
 
-Sightline is built and tested on **SoccerTrack v2** by Atom Scott, Ikuma Uchida, Kento Kuroda, Yufi Kim and Keisuke Fujii.
+Sightline uses **SoccerTrack v2** by Atom Scott, Ikuma Uchida, Kento Kuroda, Yufi Kim and Keisuke Fujii for player tracking and ball-action events from 10 university matches.
 
 - Project page: <https://atomscott.github.io/SoccerTrack-v2/>
 - Data: <https://huggingface.co/datasets/atomscott/soccertrack-v2>
 - Code: <https://github.com/AtomScott/SoccerTrack-v2>
 - Paper: <https://arxiv.org/abs/2508.01802>
 
-**Data licence.** The dataset is released under the [Creative Commons Attribution 4.0 International licence (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/), which allows academic and commercial use with attribution. `make download` fetches the data into `data/`, which git ignores. The only dataset content in this repository is a test fixture: 30 seconds of match 132877's first half (`tests/fixtures/real_clip_tracks.parquet` and `real_clip_events.parquet`), adapted from SoccerTrack v2 by converting it to Parquet and adding velocities.
+**Content in this repository.** A test fixture: 30 seconds of match 132877's first half (`tests/fixtures/soccertrack/clip_tracks.parquet` and `clip_events.parquet`), adapted from SoccerTrack v2 by converting it to Parquet and adding velocities.
 
-**Derived material.** Anything Sightline shows or publishes that comes from the data, such as demo replays, incident cards, figures and tables, is adapted material and must carry this credit, with a link to the licence where the medium allows. Use this line in the demo footer and in figure captions:
+**Credit line** for the demo footer and figure captions:
 
 > Adapted from SoccerTrack v2 by Atom Scott, Ikuma Uchida, Kento Kuroda, Yufi Kim and Keisuke Fujii, licensed under CC BY 4.0.
 
-**Code licence.** SoccerTrack v2's code is MIT-licensed ("Copyright (c) 2025 Atom Scott and SoccerTrack v2 contributors"). If Sightline copies any of it, for example from the upstream download script that M1 wraps, keep that copyright notice and the MIT licence text with the copied code.
+**Code licence.** SoccerTrack v2's code is MIT-licensed ("Copyright (c) 2025 Atom Scott and SoccerTrack v2 contributors"). If Sightline copies any of it, keep that copyright notice and the MIT licence text with the copied code. Sightline currently copies none: `sightline download soccertrack` reuses only the upstream download script's file patterns.
 
-## Citation
-
-The maintainers ask that research using the dataset cite the paper:
+**Citation.** The maintainers ask that research using the dataset cite the paper. A journal version is in preparation, so check the project page for an updated citation before the write-up goes out.
 
 ```bibtex
 @article{scott2025soccertrackv2,
@@ -31,4 +33,38 @@ The maintainers ask that research using the dataset cite the paper:
 }
 ```
 
-A journal version is in preparation, so check the project page for an updated citation before the write-up goes out.
+## DFL open data (Bassek et al. 2025)
+
+Sightline uses **An integrated dataset of spatiotemporal and event data in elite soccer** by Manuel Bassek, Robert Rein, Hendrik Weber and Daniel Memmert: official DFL position and event data from 7 German Bundesliga and 2. Bundesliga matches. It is where Sightline gets the positions of the referee and assistant referees.
+
+- Data: <https://doi.org/10.6084/m9.figshare.28196177.v1> (figshare, version 1)
+- Paper: <https://doi.org/10.1038/s41597-025-04505-y> (Scientific Data, 2025)
+
+**Content in this repository.** A test fixture: 30 seconds of match DFL-MAT-J03WN1's second half (`tests/fixtures/dfl/clip_tracks.parquet`, `clip_ball.parquet` and `clip_events.parquet`), adapted from the dataset by converting it to Parquet, mapping its people to Sightline's roles and pitch sides, moving event positions to a centre origin, and adding velocities. It contains no personal names; people appear only as the dataset's `PersonId` codes.
+
+**Credit line** for the demo footer and figure captions:
+
+> Adapted from "An integrated dataset of spatiotemporal and event data in elite soccer" by Manuel Bassek, Robert Rein, Hendrik Weber and Daniel Memmert (DFL data), licensed under CC BY 4.0.
+
+**Citation.** Cite the dataset and the paper it accompanies:
+
+```bibtex
+@misc{bassek2025dfldata,
+  title     = {An integrated dataset of spatiotemporal and event data in elite soccer},
+  author    = {Bassek, Manuel and Rein, Robert and Weber, Hendrik and Memmert, Daniel},
+  publisher = {figshare},
+  year      = {2025},
+  doi       = {10.6084/m9.figshare.28196177.v1},
+  note      = {Dataset, version 1}
+}
+
+@article{bassek2025integrated,
+  title   = {An integrated dataset of spatiotemporal and event data in elite soccer},
+  author  = {Bassek, Manuel and Rein, Robert and Weber, Hendrik and Memmert, Daniel},
+  journal = {Scientific Data},
+  year    = {2025},
+  doi     = {10.1038/s41597-025-04505-y}
+}
+```
+
+Check the paper's page for its volume and article number before the write-up goes out.
