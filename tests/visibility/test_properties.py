@@ -160,3 +160,25 @@ def test_side_on_with_nobody_else_sees_everything(
     heights_m = np.full(2, CFG.body.height_m)
     scene = Scene(eye_xy, a_xy, b_xy, np.zeros((0, 2)), heights_m)
     assert scene.visible().all()
+
+
+@settings(max_examples=200, deadline=None)
+@given(seed=SEEDS, n_others=st.integers(0, 12), inside_m=st.floats(0.0, 0.29))
+def test_a_body_overlapping_the_official_blocks_only_its_own_side(
+    seed: int, n_others: int, inside_m: float
+) -> None:
+    """With the eye inside a body's footprint, the body blocks every sight line heading to
+    its side (its top is above the eye) and changes nothing heading away from it."""
+    scene = _scene(seed, n_others)
+    centre_xy = scene.eye_xy + _unit(np.random.default_rng([seed, 1])) * inside_m
+    overlapped = replace(
+        scene,
+        others_xy=np.vstack([scene.others_xy, centre_xy]),
+        heights_m=np.append(scene.heights_m, CFG.body.height_m),
+    )
+    points = contact_points(scene.a_xy, scene.b_xy, CFG.contact)
+    toward = (points[:, :2] - scene.eye_xy) @ (centre_xy - scene.eye_xy)
+    before, after = scene.visible(), overlapped.visible()
+    away = toward < -1e-9
+    np.testing.assert_array_equal(after[away], before[away])
+    assert not after[toward > 1e-9].any()

@@ -141,3 +141,41 @@ def test_missing_player(who: str) -> None:
     assert series.missing.tolist() == [True] + [False] * 48 + [True]
     assert np.isnan(series.v[[0, -1]]).all()
     assert np.isnan(series.distance_m[[0, -1]]).all()
+
+
+@pytest.mark.parametrize(
+    ("player_xy", "expected_v"),
+    [
+        pytest.param((0.0, -14.85), 0.0, id="in front"),
+        pytest.param((0.0, -15.15), 1.0, id="behind"),
+        pytest.param((0.2, -14.9), 0.0, id="beside and a little in front"),
+        pytest.param((0.2, -15.1), 1.0, id="beside and a little behind"),
+    ],
+)
+def test_official_inside_a_body(player_xy: tuple[float, float], expected_v: float) -> None:
+    """A player overlapping the referee blocks only the sight lines heading to its side.
+
+    The referee's eye is inside the player's footprint, so the player counts only as the
+    half of it beyond the plane through the eye, square to the line to its centre.
+    """
+    visible, brute, _ = _frame(SIDE_ON, others_xy=[player_xy])
+    assert visible.mean() == expected_v
+    np.testing.assert_array_equal(visible, brute)
+    np.testing.assert_array_equal(_engine(SIDE_ON, others_xy=[player_xy]), visible)
+
+
+@pytest.mark.parametrize("side", [1.0, -1.0], ids=["in front", "behind"])
+def test_a_body_crossing_the_officials_rim_changes_nothing(side: float) -> None:
+    """Just outside the eye a body blocks the half-plane on its side; just inside, the same."""
+    distances_m = (0.25, 0.29, 0.31, 0.35)
+    results = [_frame(SIDE_ON, others_xy=[(0.0, -15.0 + side * d)])[0] for d in distances_m]
+    assert results[0].mean() == (0.0 if side > 0 else 1.0)
+    for visible in results[1:]:
+        np.testing.assert_array_equal(visible, results[0])
+
+
+def test_a_body_centred_on_the_official_never_blocks() -> None:
+    """With no direction from the eye to the body's centre, there is no side to block."""
+    visible, brute, _ = _frame(SIDE_ON, others_xy=[SIDE_ON])
+    assert visible.all()
+    np.testing.assert_array_equal(visible, brute)

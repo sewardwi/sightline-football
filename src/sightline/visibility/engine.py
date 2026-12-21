@@ -8,6 +8,12 @@ B(t) is every tracked body at frame t except the official's own, A and B include
 a vertical cylinder (`body.radius_m`, `body.height_m`) at its tracked position. A body
 never blocks a contact point inside its own footprint (within its radius of its centre).
 
+A body whose footprint holds the official's eye (tracking puts them within one radius of
+each other) counts only as the half of it beyond the eye: it blocks the sight lines that
+head towards its centre's side of the eye and none that head away. A body just outside
+the eye blocks that same half-plane of directions, so V doesn't jump as a body crosses
+the rim. A body centred exactly on the eye has no side, and blocks nothing.
+
 `visibility_series` computes V over the window of `window.seconds` ending at the contact
 frame t0, plus the same series for each jittered copy of the positions
 (`uncertainty.*`). A frame is scored only when the official, A and B are all tracked in
@@ -133,7 +139,8 @@ def visible_points(
     eyes: (..., 3) eye points; points: (..., N, 3) contact points; centres: (..., K, 2)
     occluding bodies (never the official), with radii and heights broadcastable to
     (..., K). `present` (..., K), if given, marks bodies that are tracked; the others
-    never block. A body never blocks a point inside its own footprint.
+    never block. A body never blocks a point inside its own footprint, and a body whose
+    footprint holds the eye blocks only sight lines heading towards its centre's side.
     Returns (..., N) bool: True where the sight line is clear.
     """
     p = np.asarray(points, dtype=np.float64)
@@ -144,30 +151,41 @@ def visible_points(
     e = np.asarray(eyes, dtype=np.float64)
     if e.shape != (*batch, 3):
         raise ValueError(f"eyes must have shape {(*batch, 3)}, not {e.shape}")
-    r = np.broadcast_to(np.asarray(radii, dtype=np.float64), (*batch, n_bodies))
-    h = np.broadcast_to(np.asarray(heights, dtype=np.float64), (*batch, n_bodies))
-    tracked = (
-        np.ones((*batch, n_bodies), dtype=bool)
-        if present is None
-        else np.broadcast_to(np.asarray(present, dtype=bool), (*batch, n_bodies))
-    )
-    c = np.where(tracked[..., None], c, 0.0)  # an untracked body is excluded below anyway
-
-    dx = p[..., :, None, 0] - c[..., None, :, 0]
-    dy = p[..., :, None, 1] - c[..., None, :, 1]
-    inside_footprint = dx * dx + dy * dy <= (r * r)[..., None, :]
-    exclude = inside_footprint | ~tracked[..., None, :]
-
+    # From here on, one flat batch axis: B scenes, each with N points and K bodies.
     n_batch = int(np.prod(batch, dtype=np.int64))
-    starts = np.broadcast_to(e[..., None, :], (*batch, n_points, 3))
-    blocked = segments_blocked_batch(
-        starts.reshape(n_batch, n_points, 3),
-        p.reshape(n_batch, n_points, 3),
-        c.reshape(n_batch, n_bodies, 2),
-        r.reshape(n_batch, n_bodies),
-        h.reshape(n_batch, n_bodies),
-        exclude.reshape(n_batch, n_points, n_bodies),
+    flat = (n_batch, n_bodies)
+    e = e.reshape(n_batch, 3)
+    p = p.reshape(n_batch, n_points, 3)
+    r = np.broadcast_to(np.asarray(radii, dtype=np.float64), (*batch, n_bodies)).reshape(flat)
+    h = np.broadcast_to(np.asarray(heights, dtype=np.float64), (*batch, n_bodies)).reshape(flat)
+    tracked = (
+        np.ones(flat, dtype=bool)
+        if present is None
+        else np.broadcast_to(np.asarray(present, dtype=bool), (*batch, n_bodies)).reshape(flat)
     )
+    # An untracked body is excluded below, so where it stands doesn't matter.
+    c = np.where(tracked[..., None], c.reshape(n_batch, n_bodies, 2), 0.0)
+    r2 = r * r
+
+    dx = p[:, :, None, 0] - c[:, None, :, 0]
+    dy = p[:, :, None, 1] - c[:, None, :, 1]
+    exclude = (dx * dx + dy * dy <= r2[:, None, :]) | ~tracked[:, None, :]  # (B, N, K)
+
+    # The half-plane rule, for the rare bodies whose footprint holds the eye. For a sight
+    # line heading towards such a body's side, its half beyond the eye and the whole
+    # cylinder block alike, so only sight lines heading away (or along the cut) need
+    # excluding.
+    to_x = c[:, :, 0] - e[:, None, 0]  # (B, K): eye -> body centre
+    to_y = c[:, :, 1] - e[:, None, 1]
+    b, k = np.nonzero((to_x * to_x + to_y * to_y <= r2) & tracked)
+    if b.size:
+        towards = (p[b, :, 0] - e[b, None, 0]) * to_x[b, k, None] + (
+            p[b, :, 1] - e[b, None, 1]
+        ) * to_y[b, k, None]  # (M, N)
+        exclude[b, :, k] |= towards <= 0.0
+
+    starts = np.broadcast_to(e[:, None, :], (n_batch, n_points, 3))
+    blocked = segments_blocked_batch(starts, p, c, r, h, exclude)
     return ~blocked.reshape(*batch, n_points)
 
 

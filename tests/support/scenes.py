@@ -111,6 +111,9 @@ def brute_force_visible(
 
     A sight line is blocked if any sample lies inside a body (within its radius, between
     the ground and its height), unless the contact point is inside that body's footprint.
+    A body whose footprint holds the eye is only the half of it beyond the eye: the part
+    on the far side of the vertical plane through the eye, square to the line from the
+    eye to the body's centre.
     """
     eye = np.asarray(eye, dtype=np.float64)
     points = np.asarray(points, dtype=np.float64)
@@ -127,6 +130,9 @@ def brute_force_visible(
             inside = (np.hypot(*(samples[:, :2] - centre).T) <= radius) & (
                 (samples[:, 2] >= 0) & (samples[:, 2] <= height)
             )
+            to_centre = centre - eye[:2]
+            if np.hypot(*to_centre) <= radius:  # the eye is inside: keep the half beyond it
+                inside &= (samples[:, :2] - eye[:2]) @ to_centre > 0
             if inside.any():
                 visible[i] = False
                 break
