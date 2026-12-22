@@ -52,10 +52,11 @@ scoring:
     - {label: "over_20m",  upper_m: null, weight: 0.85}   # 20–22%
 
 uncertainty:                     # jitter every position; report a percentile range on V̄
-  jitter_sigma_m: 0.30
+  jitter_sigma_m: 0.30           # per axis, independently for every person, frame and draw
   n_draws: 64
   low_percentile: 10
   high_percentile: 90
+  seed: 0                        # the jitter's random seed, so scores are reproducible
 
 low_confidence:                  # flag an incident when either limit is exceeded
   max_missing_or_interpolated_share: 0.20   # official, A or B, as a share of window frames

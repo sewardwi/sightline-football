@@ -159,12 +159,18 @@ class ScoringConfig(_Section):
 
 
 class UncertaintyConfig(_Section):
-    """Position jitter that puts a percentile range on mean visibility."""
+    """Position jitter that puts a percentile range on mean visibility.
+
+    Every tracked position is jittered with Gaussian noise of `jitter_sigma_m` per axis,
+    independently in each of `n_draws` draws. `seed` seeds the draws, so the same data
+    and config always give the same range.
+    """
 
     jitter_sigma_m: NonNegativeFloat
     n_draws: PositiveInt
     low_percentile: Percentile
     high_percentile: Percentile
+    seed: NonNegativeInt
 
     @model_validator(mode="after")
     def _check_percentiles(self) -> Self:

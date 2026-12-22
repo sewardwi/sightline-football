@@ -1,1 +1,1 @@
-"""Candidate duel generation and the SQLite incident store."""
+"""Incidents: the `Incident` the engine scores, candidate generation and the SQLite store."""

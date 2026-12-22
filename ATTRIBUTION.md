@@ -40,7 +40,7 @@ Sightline uses **An integrated dataset of spatiotemporal and event data in elite
 - Data: <https://doi.org/10.6084/m9.figshare.28196177.v1> (figshare, version 1)
 - Paper: <https://doi.org/10.1038/s41597-025-04505-y> (Scientific Data, 2025)
 
-**Content in this repository.** A test fixture: 30 seconds of match DFL-MAT-J03WN1's second half (`tests/fixtures/dfl/clip_tracks.parquet`, `clip_ball.parquet` and `clip_events.parquet`), adapted from the dataset by converting it to Parquet, mapping its people to Sightline's roles and pitch sides, moving event positions to a centre origin, and adding velocities. It contains no personal names; people appear only as the dataset's `PersonId` codes.
+**Content in this repository.** A test fixture: 30 seconds of match DFL-MAT-J03WN1's second half (`tests/fixtures/dfl/clip_tracks.parquet`, `clip_ball.parquet` and `clip_events.parquet`), adapted from the dataset by converting it to Parquet, mapping its people to Sightline's roles and pitch sides, moving event positions to a centre origin, and adding velocities. It contains no personal names; people appear only as the dataset's `PersonId` codes. A second test fixture, `tests/fixtures/dfl/visibility_snapshots.json`, holds Sightline's visibility series for five incidents in that clip, computed from it, with people identified only by track number.
 
 **Credit line** for the demo footer and figure captions:
 

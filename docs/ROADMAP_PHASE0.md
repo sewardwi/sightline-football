@@ -60,7 +60,7 @@ Here e(t) is the official's eye point, p\_i(t) are N sample points on the contac
 | Body height | 1.80 m | `body.height_m` |
 | Official eye height | 1.65 m | `official.eye_height_m` |
 | Contact zone | 25 points centred on the midpoint of duel players A and B: 5 offsets along the line perpendicular to A→B (−0.3 to +0.3 m) × 5 heights (0.1 to 1.3 m) | `contact.*`; side-on officials see it all, officials behind A or B lose it |
-| Occluders | Every tracked body except the official, including A and B | A body never blocks a sample point inside its own footprint |
+| Occluders | Every tracked body except the official, including A and B | A body never blocks a sample point inside its own footprint. A body whose footprint holds the official's eye counts only as its half beyond the eye: it blocks sight lines heading to its side, none heading away (added in M2) |
 | Window | 50 frames (2.0 s at 25 fps) ending at contact frame t0 | `window.seconds` |
 | Officials | The referee; assistants too if the data tracks them | Checked in M1 |
 
@@ -325,6 +325,7 @@ The geometry is the product, so it gets the strictest tests: hand-built scenes w
 | Partial block | Clear view plus one blocker hiding only the left-hand points | 0 < V < 1, equal to brute force |
 | Low blocker | Clear view plus a 1.0 m-tall body at (0, −5) | Lowest points blocked, highest clear; equal to brute force |
 | Target inside a body | A and B 0.4 m apart, so footprints overlap the contact points | No error; A and B never block points inside their own footprint |
+| Official inside a body | Clear view plus a player 0.15 m from the referee, towards the duel or away from it (added in M2) | Towards: V = 0; away: V = 1; equal to brute force |
 | Missing official | Referee absent for 10 of 50 frames | Those frames reported missing, not scored |
 
 **Properties** (Hypothesis, random scenes):
