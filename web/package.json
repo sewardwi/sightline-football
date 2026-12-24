@@ -1,0 +1,25 @@
+{
+  "name": "sightline-web",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Sightline's tagger (M4) and, later, demo viewer (M6).",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "check": "tsc --noEmit && vitest run",
+    "test": "vitest"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.188.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.5",
+    "vitest": "5.1.2"
+  }
+}

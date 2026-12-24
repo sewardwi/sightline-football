@@ -138,6 +138,38 @@ def read_candidates(db_path: Path) -> list[StoredCandidate]:
     return [_stored(row, tuple(events.get(row[0], ()))) for row in rows]
 
 
+def read_candidate(db_path: Path, incident_id: int) -> StoredCandidate | None:
+    """One stored candidate, or None if there is no such id."""
+    with closing(_connect(db_path)) as db:
+        events = [
+            SourceEvent(event_id, label)
+            for event_id, label in db.execute(
+                "SELECT event_id, label FROM incident_events WHERE incident_id = ? ORDER BY rowid",
+                (incident_id,),
+            )
+        ]
+        row = db.execute(
+            f"SELECT {_COLUMNS} FROM incidents WHERE incident_id = ?", (incident_id,)
+        ).fetchone()
+    return None if row is None else _stored(row, tuple(events))
+
+
+def queue_place(db_path: Path, incident_id: int) -> int:
+    """A candidate's place in the tagging queue, from 1. LookupError if there is no such id."""
+    with closing(_connect(db_path)) as db:
+        row = db.execute(
+            "SELECT rank_score FROM incidents WHERE incident_id = ?", (incident_id,)
+        ).fetchone()
+        if row is None:
+            raise LookupError(f"no candidate {incident_id} in {db_path}")
+        (ahead,) = db.execute(
+            "SELECT COUNT(*) FROM incidents WHERE rank_score > ? "
+            "OR (rank_score = ? AND incident_id < ?)",
+            (row[0], row[0], incident_id),
+        ).fetchone()
+    return int(ahead) + 1
+
+
 def read_info(db_path: Path) -> dict[str, str]:
     """The `meta` table: what wrote the stored candidates."""
     with closing(_connect(db_path)) as db:
