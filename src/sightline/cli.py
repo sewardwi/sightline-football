@@ -5,6 +5,7 @@ milestone builds it and exits with status 1, so a `make` pipeline stops instead 
 silently passing.
 """
 
+from collections import Counter
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Annotated, NoReturn
@@ -173,9 +174,36 @@ def ingest(ctx: typer.Context, dataset: DatasetArgument, match: MatchOption = No
 
 
 @app.command()
-def candidates() -> None:
-    """Generate candidate duels from events and player proximity. Stub until M3."""
-    _not_built("candidates", "M3")
+def candidates(ctx: typer.Context) -> None:
+    """Generate candidates for tagging, from the DFL matches that track officials.
+
+    Tackles, fouls, handballs and proximity encounters, each with a contact frame found in
+    the tracking. Reads data/parquet/dfl/; replaces the candidates in data/sightline.db and
+    writes reports/candidates_report.md.
+    """
+    from sightline.incidents.generate import HalfCandidates, NoOfficialsError, generate
+    from sightline.incidents.store import LabelsExistError
+
+    def progress(h: HalfCandidates) -> None:
+        typer.echo(f"{h.match_id} half {h.half}: {len(h.candidates):,} candidates before merging")
+
+    try:
+        result = generate(
+            _config(ctx),
+            dataset_dir(paths.PARQUET_DIR, Dataset.DFL),
+            paths.DB_PATH,
+            paths.REPORTS_DIR,
+            progress,
+        )
+    except (FileNotFoundError, NoOfficialsError, LabelsExistError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from None
+    sources = Counter(s.candidate.source.value for s in result.stored)
+    by_source = ", ".join(f"{n:,} {source}" for source, n in sorted(sources.items()))
+    typer.echo(
+        f"Stored {len(result.stored):,} candidates ({by_source}) from "
+        f"{len(result.matches)} matches in {result.db_path}. Report: {result.report_path}"
+    )
 
 
 @app.command()

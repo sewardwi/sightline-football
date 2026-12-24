@@ -2,6 +2,7 @@
 
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +16,8 @@ from sightline import __version__, paths
 from sightline.cli import app
 from sightline.data.dfl import download as dfl_download
 from sightline.data.soccertrack import download as soccertrack_download
+from sightline.incidents.store import read_candidates
+from support.dfl_clip import write_clip
 
 runner = CliRunner()
 
@@ -49,7 +52,6 @@ def test_labels_help_lists_export() -> None:
 @pytest.mark.parametrize(
     ("args", "milestone"),
     [
-        (["candidates"], "M3"),
         (["labels", "export"], "M4"),
         (["serve"], "M4"),
         (["score"], "M5"),
@@ -134,3 +136,44 @@ def test_installed_script_lists_every_subcommand() -> None:
     result = subprocess.run([script, "--help"], capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr
     assert [name for name in sorted(COMMANDS) if not _listed(result.stdout, name)] == []
+
+
+def _candidate_paths(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """Point the CLI's data, store and reports at tmp_path; returns the DFL Parquet folder."""
+    monkeypatch.setattr(paths, "PARQUET_DIR", tmp_path / "parquet")
+    monkeypatch.setattr(paths, "DB_PATH", tmp_path / "sightline.db")
+    monkeypatch.setattr(paths, "REPORTS_DIR", tmp_path / "reports")
+    return tmp_path / "parquet" / "dfl"
+
+
+def test_candidates_without_data_says_to_ingest(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _candidate_paths(monkeypatch, tmp_path)
+    result = runner.invoke(app, ["candidates"])
+    assert result.exit_code == 1
+    assert "sightline ingest dfl" in result.output
+
+
+def test_candidates_stores_the_clips_candidates(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    write_clip(_candidate_paths(monkeypatch, tmp_path))
+    result = runner.invoke(app, ["candidates"])
+    assert result.exit_code == 0, result.output
+    assert "Stored 8 candidates (1 dfl_foul, 4 dfl_tackle, 3 proximity)" in result.output
+    assert len(read_candidates(tmp_path / "sightline.db")) == 8
+    assert (tmp_path / "reports" / "candidates_report.md").exists()
+
+
+def test_candidates_wont_replace_tagged_candidates(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    write_clip(_candidate_paths(monkeypatch, tmp_path))
+    assert runner.invoke(app, ["candidates"]).exit_code == 0
+    with sqlite3.connect(tmp_path / "sightline.db") as db:
+        db.execute("CREATE TABLE labels (incident_id INTEGER)")
+        db.execute("INSERT INTO labels VALUES (1)")
+    result = runner.invoke(app, ["candidates"])
+    assert result.exit_code == 1
+    assert "labels" in result.output

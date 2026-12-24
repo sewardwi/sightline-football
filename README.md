@@ -27,7 +27,7 @@ Phase 0 does **not** test whether visibility predicts referee errors, because ne
 
 ## Status
 
-M0 (repo scaffold), M1 (SoccerTrack v2 ingest), M1b (DFL ingest) and M2 (geometry and visibility engine) are done. `make download ingest` turns all 20 SoccerTrack v2 halves and all 14 DFL halves into cleaned Parquet tracks, and writes [reports/ingest_report_soccertrack.md](reports/ingest_report_soccertrack.md) and [reports/ingest_report_dfl.md](reports/ingest_report_dfl.md). The engine (`sightline.visibility.engine.visibility_series`) computes V(t) for one official and incident, plus its spread under 64 position-jitter draws, in about 15 ms; it has no CLI command until M5's `sightline score`. Later pipeline commands are stubs that name the milestone that builds them. The [roadmap](docs/ROADMAP_PHASE0.md) lists the milestones and their acceptance criteria.
+M0 (repo scaffold), M1 (SoccerTrack v2 ingest), M1b (DFL ingest), M2 (geometry and visibility engine) and M3 (incident candidates and store) are done. `make download ingest` turns all 20 SoccerTrack v2 halves and all 14 DFL halves into cleaned Parquet tracks, and writes [reports/ingest_report_soccertrack.md](reports/ingest_report_soccertrack.md) and [reports/ingest_report_dfl.md](reports/ingest_report_dfl.md). The engine (`sightline.visibility.engine.visibility_series`) computes V(t) for one official and incident, plus its spread under 64 position-jitter draws, in about 15 ms; it has no CLI command until M5's `sightline score`. `make candidates` finds 816 candidates (fouls, handballs, tackles and proximity encounters, including contact after the whistle) in the two DFL matches that track officials, each with a contact frame found in the tracking, and stores them in `data/sightline.db` with a tagging queue; [reports/candidates_report.md](reports/candidates_report.md) shows what it found. Later pipeline commands are stubs that name the milestone that builds them. The [roadmap](docs/ROADMAP_PHASE0.md) lists the milestones and their acceptance criteria.
 
 **Data change:** SoccerTrack v2 doesn't track the referee or assistants, so officials are scored on the two Bundesliga matches in the DFL open data, which track the referee and both assistants in every frame. M1b was added to the roadmap for that ingest. See [docs/DATA_NOTES.md](docs/DATA_NOTES.md).
 
@@ -45,7 +45,7 @@ make setup        # install Python 3.12 and dependencies into .venv
 make check        # ruff, mypy and pytest
 make download     # fetch both datasets into data/raw/<dataset>/
 make ingest       # clean tracks into data/parquet/<dataset>/, write the ingest reports
-make candidates   # generate candidate duels for tagging                    (M3)
+make candidates   # find candidates into data/sightline.db, write the report
 make serve        # start the tagging tool                                  (M4)
 make score        # score every confirmed incident                          (M5)
 make figures      # rebuild every figure and table into reports/            (M5)

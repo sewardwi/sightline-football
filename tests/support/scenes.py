@@ -29,20 +29,24 @@ def track_table(
     absent: Mapping[int, Iterable[int]] | None = None,
     interpolated: Mapping[int, Iterable[int]] | None = None,
     half: int = 1,
+    teams: Mapping[int, str] | None = None,
 ) -> pl.DataFrame:
     """A cleaned tracking table: each track at a fixed (2,) or per-frame (F, 2) position.
 
     `absent` drops a track's rows at the given frames; `interpolated` marks them gap-filled.
-    Officials have no team; A's team is `left`, B's `right`, and the rest alternate.
+    Officials have no team; A's team is `left`, B's `right`, and the rest alternate, unless
+    `teams` gives a track's team.
     """
     frames = np.asarray(frames)
     absent = absent or {}
     interpolated = interpolated or {}
+    teams = teams or {}
     columns: dict[str, list[object]] = {name: [] for name in TRACK_SCHEMA}
     for track_id, xy in positions.items():
         xy = np.broadcast_to(np.asarray(xy, dtype=np.float64), (len(frames), 2))
         role = roles.get(track_id, "player")
-        team = None if role in ("referee", "assistant_referee") else _team(track_id)
+        official = role in ("referee", "assistant_referee")
+        team = None if official else teams.get(track_id, _team(track_id))
         gone = set(absent.get(track_id, ()))
         filled = set(interpolated.get(track_id, ()))
         for frame, (x_m, y_m) in zip(frames.tolist(), xy.tolist(), strict=True):

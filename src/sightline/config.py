@@ -6,6 +6,7 @@ unknown keys, NaN or infinite numbers, non-positive lengths, shares outside [0, 
 coincident contact-zone points, and a window that is not a whole number of frames.
 """
 
+import hashlib
 import itertools
 import math
 from pathlib import Path
@@ -186,6 +187,56 @@ class LowConfidenceConfig(_Section):
     max_jitter_range: Share
 
 
+class ProximityConfig(_Section):
+    """The proximity source: opponents close together and closing fast."""
+
+    radius_m: PositiveFloat
+    closing_speed_mps: NonNegativeFloat
+    ball_in_play_only: bool
+
+
+class HandballConfig(_Section):
+    """Handballs: player A against the ball, with contact where the ball passes A.
+
+    The ball counts only in play and at least `min_ball_height_m` up. A handball play went
+    on after is searched up to `search_after_s` after its logged time.
+    """
+
+    search_after_s: NonNegativeFloat
+    min_ball_height_m: NonNegativeFloat
+
+
+class RankingConfig(_Section):
+    """How the tagging queue mixes sources, matches and pitch zones.
+
+    The pitch is split into `zones_along_length` x `zones_across_width` equal zones;
+    `seed` shuffles candidates within each source, match and zone.
+    """
+
+    zones_along_length: PositiveInt
+    zones_across_width: PositiveInt
+    seed: NonNegativeInt
+
+
+class CandidatesConfig(_Section):
+    """Candidates for tagging: their sources, contact frames and de-duplication.
+
+    Every `_s` value is a span of time in seconds, turned into frames at `tracking.fps`.
+    """
+
+    tackle_search_before_s: NonNegativeFloat
+    tackle_search_after_s: NonNegativeFloat
+    foul_search_before_s: NonNegativeFloat
+    whistle_max_before_s: NonNegativeFloat
+    whistle_max_after_s: NonNegativeFloat
+    foul_tackle_link_s: NonNegativeFloat
+    free_kick_link_before_s: NonNegativeFloat
+    dedup_s: NonNegativeFloat
+    handball: HandballConfig
+    proximity: ProximityConfig
+    ranking: RankingConfig
+
+
 class Config(_Section):
     """The whole of config/default.yaml."""
 
@@ -199,6 +250,7 @@ class Config(_Section):
     scoring: ScoringConfig
     uncertainty: UncertaintyConfig
     low_confidence: LowConfidenceConfig
+    candidates: CandidatesConfig
 
     @model_validator(mode="after")
     def _check_window_frames(self) -> Self:
@@ -213,6 +265,15 @@ class Config(_Section):
     def window_frames(self) -> int:
         """Number of frames in the scoring window."""
         return round(self.window.seconds * self.tracking.fps)
+
+    def frames(self, seconds: float) -> int:
+        """A span of time as a whole number of frames, to the nearest frame."""
+        return round(seconds * self.tracking.fps)
+
+
+def config_hash(cfg: Config) -> str:
+    """SHA-256 of the validated config, so stored outputs record exactly what made them."""
+    return hashlib.sha256(cfg.model_dump_json().encode("utf-8")).hexdigest()
 
 
 def load_config(path: Path | str = DEFAULT_CONFIG_PATH) -> Config:

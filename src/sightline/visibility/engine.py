@@ -8,6 +8,10 @@ B(t) is every tracked body at frame t except the official's own, A and B include
 a vertical cylinder (`body.radius_m`, `body.height_m`) at its tracked position. A body
 never blocks a contact point inside its own footprint (within its radius of its centre).
 
+In a handball the ball stands in for B (`Incident.ball_offset_m`): the zone lies between A
+and the point at the ball's offset from A at t0, which moves with A through the window.
+The ball is no body, so it never blocks a sight line.
+
 A body whose footprint holds the official's eye (tracking puts them within one radius of
 each other) counts only as the half of it beyond the eye: it blocks the sight lines that
 head towards its centre's side of the eye and none that head away. A body just outside
@@ -89,28 +93,31 @@ def visibility_series(
     _check(track, incident, official_track_id)
     t0 = incident.t0_frame
     frames = np.arange(t0 - cfg.window_frames + 1, t0 + 1, dtype=np.int64)
-    ids = (official_track_id, incident.player_a, incident.player_b)
+    players = (
+        (incident.player_a,)
+        if incident.player_b is None
+        else (incident.player_a, incident.player_b)
+    )
+    ids = (official_track_id, *players)
     track_ids, xy, present, interpolated = _window(track, frames, ids)
-    k_official, k_a, k_b = (int(np.searchsorted(track_ids, t)) for t in ids)
+    k_official, *k_players = (int(np.searchsorted(track_ids, t)) for t in ids)
+    k_a = k_players[0]
+    k_b = k_players[1] if len(k_players) > 1 else None
 
     # Score the tracked positions and every jittered copy in one batch: (1 + D) x F frames.
     rng = rng if rng is not None else np.random.default_rng(cfg.uncertainty.seed)
     runs_xy = np.concatenate([xy[None], jitter_positions(xy, cfg.uncertainty, rng)])
     runs_present = np.broadcast_to(present, (len(runs_xy), *present.shape))
     n_runs, n_frames, n_tracks = runs_present.shape
-    visible, scored = _score_frames(
-        runs_xy.reshape(-1, n_tracks, 2),
-        runs_present.reshape(-1, n_tracks),
-        k_official,
-        k_a,
-        k_b,
-        cfg,
-    )
+    runs_xy = runs_xy.reshape(-1, n_tracks, 2)
+    runs_present = runs_present.reshape(-1, n_tracks)
+    b_xy, b_present = _partner(runs_xy, runs_present, k_a, k_b, incident.ball_offset_m)
+    visible, scored = _score_frames(runs_xy, runs_present, k_official, k_a, b_xy, b_present, cfg)
     visible = visible.reshape(n_runs, n_frames, -1)
     scored = scored.reshape(n_runs, n_frames)
     v = np.where(scored, visible.mean(axis=-1), np.nan)
 
-    midpoint = (xy[:, k_a] + xy[:, k_b]) / 2
+    midpoint = (xy[:, k_a] + b_xy[:n_frames]) / 2  # the first run is the tracked positions
     distance_m = np.hypot(*(xy[:, k_official] - midpoint).T)  # NaN where anyone is missing
     return VisibilitySeries(
         incident=incident,
@@ -120,7 +127,7 @@ def visibility_series(
         v=v[0],
         visible=visible[0],
         missing=~scored[0],
-        interpolated=interpolated[:, [k_official, k_a, k_b]].any(axis=1),
+        interpolated=interpolated[:, [k_official, *k_players]].any(axis=1),
         distance_m=distance_m,
         v_draws=v[1:],
     )
@@ -199,7 +206,7 @@ def _check(track: HalfTrack, incident: Incident, official_track_id: int) -> None
     if role not in OFFICIAL_ROLES:
         raise ValueError(f"track {official_track_id} is a {role}, not an official")
     for name, track_id in (("A", incident.player_a), ("B", incident.player_b)):
-        if track.role(track_id) in OFFICIAL_ROLES:
+        if track_id is not None and track.role(track_id) in OFFICIAL_ROLES:
             raise ValueError(f"player {name} (track {track_id}) is an official")
 
 
@@ -228,22 +235,48 @@ def _window(
     return track_ids, xy, present, interpolated & present
 
 
+def _partner(
+    xy: FloatArray,
+    present: BoolArray,
+    k_a: int,
+    k_b: int | None,
+    ball_offset_m: tuple[float, float] | None,
+) -> tuple[FloatArray, BoolArray]:
+    """B's positions (B, 2) and where B is tracked (B,), over B frames of (B, K) tracks.
+
+    B is player B's track (`k_b`), or, when the ball stands in for B, A's position plus the
+    ball's offset from A at t0: tracked wherever A is.
+    """
+    if k_b is not None:
+        return xy[:, k_b], present[:, k_b]
+    assert ball_offset_m is not None
+    return xy[:, k_a] + np.asarray(ball_offset_m, dtype=np.float64), present[:, k_a]
+
+
 def _score_frames(
-    xy: FloatArray, present: BoolArray, k_official: int, k_a: int, k_b: int, cfg: Config
+    xy: FloatArray,
+    present: BoolArray,
+    k_official: int,
+    k_a: int,
+    b_xy: FloatArray,
+    b_present: BoolArray,
+    cfg: Config,
 ) -> tuple[BoolArray, BoolArray]:
     """Visible contact points (B, N) and which of the B frames could be scored (B,).
 
-    A frame is scored when the official, A and B are tracked and A and B are apart (on
-    the same spot the contact zone has no orientation).
+    `xy` and `present` hold every track (B, K); B's positions come apart, as `b_xy` and
+    `b_present`, since B may be the ball, which is no track. A frame is scored when the
+    official, A and B are tracked and A and B are apart (on the same spot the contact zone
+    has no orientation).
     """
-    a_xy, b_xy = xy[:, k_a], xy[:, k_b]
-    scored = present[:, k_official] & present[:, k_a] & present[:, k_b]
+    a_xy = xy[:, k_a]
+    scored = present[:, k_official] & present[:, k_a] & b_present
     scored &= (a_xy != b_xy).any(axis=-1)
     visible = np.zeros((len(xy), cfg.contact.n_points), dtype=bool)
     rows = np.flatnonzero(scored)
     if rows.size == 0:
         return visible, scored
-    bodies = np.delete(np.arange(xy.shape[1]), k_official)  # A and B occlude too
+    bodies = np.delete(np.arange(xy.shape[1]), k_official)  # A and B occlude; the ball can't
     eye_height = np.full((rows.size, 1), cfg.official.eye_height_m)
     visible[rows] = visible_points(
         np.concatenate([xy[rows, k_official], eye_height], axis=1),

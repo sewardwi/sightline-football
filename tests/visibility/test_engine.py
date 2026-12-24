@@ -1,9 +1,11 @@
 """visibility_series: the window, missing and interpolated frames, jitter, and speed."""
 
 import time
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
+import numpy.typing as npt
 import polars as pl
 import pytest
 
@@ -12,7 +14,7 @@ from sightline.data.tracks import TRACK_SCHEMA, HalfTrack
 from sightline.incidents.model import Incident
 from sightline.visibility.engine import VisibilitySeries, visibility_series
 from sightline.visibility.jitter import jitter_positions
-from support.scenes import MATCH_ID, OFFICIAL, A, B, static_half
+from support.scenes import FIRST_OTHER, MATCH_ID, OFFICIAL, A, B, static_half, track_table
 
 CFG = load_config()
 SIDE_ON, A_XY, B_XY = (0.0, -15.0), (-0.4, 0.0), (0.4, 0.0)
@@ -155,6 +157,71 @@ def test_jitter_positions() -> None:
     np.testing.assert_allclose(noise.std(axis=(0, 1)), 0.3, rtol=0.01)  # per axis
 
 
+# The ball standing in for B (a handball) --------------------------------------------------
+
+BALL_OFFSET = (0.8, 0.0)  # the ball 0.8 m on from A at t0: where B stands in the duel scenes
+
+
+def _ball_half(
+    official_xy: npt.ArrayLike,
+    a_xy: npt.ArrayLike,
+    others_xy: Sequence[npt.ArrayLike] = (),
+    absent: Mapping[int, Iterable[int]] | None = None,
+    interpolated: Mapping[int, Iterable[int]] | None = None,
+    n_frames: int = 50,
+) -> tuple[HalfTrack, Incident]:
+    """The official, A and other bodies, with no B: A against the ball at the last frame."""
+    positions = {OFFICIAL: official_xy, A: a_xy}
+    positions |= {FIRST_OTHER + i: xy for i, xy in enumerate(others_xy)}
+    table = track_table(positions, {OFFICIAL: "referee"}, range(n_frames), absent, interpolated)
+    incident = Incident(MATCH_ID, 1, n_frames - 1, A, None, ball_offset_m=BALL_OFFSET)
+    return HalfTrack(table), incident
+
+
+def test_the_ball_stands_in_for_b_at_its_offset_from_a() -> None:
+    """From A's side B's body hides nothing, so A against the ball scores as the duel does."""
+    a_side = (-10.0, -10.0)  # A hides part of the zone from here; B, beyond the zone, none
+    duel_track, duel = static_half(a_side, A_XY, B_XY)
+    ball_track, ball = _ball_half(a_side, A_XY)
+    with_b = visibility_series(duel_track, duel, OFFICIAL, CFG)
+    with_ball = visibility_series(ball_track, ball, OFFICIAL, CFG)
+    assert 0.0 < with_b.v_mean < 1.0
+    np.testing.assert_array_equal(with_ball.visible, with_b.visible)
+    np.testing.assert_allclose(with_ball.distance_m, with_b.distance_m, rtol=1e-6)
+    assert not with_ball.missing.any()
+    assert not np.isnan(with_ball.v_draws).any()
+
+
+def test_the_ball_is_no_body() -> None:
+    """Looking along A -> B from beyond B, B's body hides the zone; the ball never does."""
+    beyond = (8.0, 0.0)
+    duel_track, duel = static_half(beyond, A_XY, B_XY)
+    ball_track, ball = _ball_half(beyond, A_XY)
+    assert visibility_series(duel_track, duel, OFFICIAL, CFG).v_mean == 0.0
+    assert visibility_series(ball_track, ball, OFFICIAL, CFG).v_mean == 1.0
+
+
+def test_the_contact_zone_rides_with_a() -> None:
+    """The ball's offset is taken at t0, and the zone keeps it from A all through the window."""
+    t = np.linspace(0.0, 1.0, 50)
+    a_xy = np.stack([-10.0 + 9.6 * t, np.zeros(50)], axis=1)  # A runs to (-0.4, 0) at t0
+    blocker = (0.0, -5.0)  # between the referee and the zone at t0, and only then
+    track, incident = _ball_half(SIDE_ON, a_xy, others_xy=[blocker])
+    series = visibility_series(track, incident, OFFICIAL, CFG)
+    midpoint_x = a_xy[:, 0] + BALL_OFFSET[0] / 2
+    np.testing.assert_allclose(series.distance_m, np.hypot(midpoint_x, SIDE_ON[1]), rtol=1e-5)
+    assert series.v[0] == 1.0
+    assert series.v[-1] == 0.0
+
+
+def test_a_ball_incident_needs_only_the_official_and_a() -> None:
+    track, incident = _ball_half(SIDE_ON, A_XY, absent={A: {5, 6}}, interpolated={A: {10}})
+    series = visibility_series(track, incident, OFFICIAL, CFG)
+    assert np.flatnonzero(series.missing).tolist() == [5, 6]
+    assert np.flatnonzero(series.interpolated).tolist() == [10]
+    assert not np.isnan(np.delete(series.v_draws, [5, 6], axis=1)).any()
+
+
 @pytest.mark.parametrize(
     ("incident", "official", "message"),
     [
@@ -164,6 +231,15 @@ def test_jitter_positions() -> None:
         pytest.param(Incident(MATCH_ID, 1, 49, A, 98), OFFICIAL, "track 98", id="unknown B"),
         pytest.param(Incident(MATCH_ID, 1, 49, A, B), A, "not an official", id="player"),
         pytest.param(Incident(MATCH_ID, 1, 49, OFFICIAL, B), OFFICIAL, "official", id="A is"),
+        pytest.param(
+            Incident(MATCH_ID, 1, 49, 98, None, BALL_OFFSET), OFFICIAL, "track 98", id="ball, no A"
+        ),
+        pytest.param(
+            Incident(MATCH_ID, 1, 49, OFFICIAL, None, BALL_OFFSET),
+            OFFICIAL,
+            "official",
+            id="ball, A is",
+        ),
     ],
 )
 def test_rejects_an_incident_the_half_cannot_score(

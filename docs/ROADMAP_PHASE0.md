@@ -24,10 +24,9 @@ Phase 0 proves the visibility engine works on real matches. It does not test whe
 - Ingest SoccerTrack v2 tracking and ball events for all 10 matches into a fast local format.
 - A 2D visibility engine: players as vertical cylinders, rays from each official's eye to the contact zone, V(t) over the 2 s before contact.
 - Incident scores: mean and contact-frame visibility, distance band, a placeholder viewing-quality score, and an uncertainty band from tracking noise.
-- Candidate duels generated from events and player proximity, plus a tagging tool so William can hand-tag about 100 duels.
+- Candidate duels (and, from 2026-12-23, handballs) generated from events and player proximity, plus a tagging tool so William can hand-tag about 100 duels.
 - A demo viewer: top-down replay with sight lines, V(t) and an incident card.
 - One command that rebuilds every figure and table for a short technical write-up.
-- Stretch, cut first if behind: a simple ghost-referee position.
 
 **Out of scope:**
 
@@ -36,7 +35,7 @@ Phase 0 proves the visibility engine works on real matches. It does not test whe
 | 3D skeletons and capsule bodies | No public skeletal data; comes through a research partner | 1 |
 | Head orientation | Not observable from 2D foot positions | 1 |
 | Testing visibility against referee errors | SoccerTrack v2 has no expert verdicts on calls | 1 |
-| Full ghost referee with kinematic reachable sets | Needs a model fitted to each referee's GPS | 1 |
+| Ghost referee: the best viewing position each official could have reached, and a better route to it | Moved out of Phase 0 on 2026-12-23 (it was the M7 stretch goal); the full version needs kinematic reachable sets fitted to each referee's GPS | 1 |
 | Assistant offside-alignment scoring | Built on the Phase 1 engine | 1 |
 | Referee and assistant apps, match prep, anticipation score | Product work after the Phase 1 gate | 2–3 |
 | Vendor feed adapters, Postgres, auth | Not needed for a local prototype | 2–3 |
@@ -59,7 +58,7 @@ Here e(t) is the official's eye point, p\_i(t) are N sample points on the contac
 | Body radius | 0.30 m | `body.radius_m` |
 | Body height | 1.80 m | `body.height_m` |
 | Official eye height | 1.65 m | `official.eye_height_m` |
-| Contact zone | 25 points centred on the midpoint of duel players A and B: 5 offsets along the line perpendicular to A→B (−0.3 to +0.3 m) × 5 heights (0.1 to 1.3 m) | `contact.*`; side-on officials see it all, officials behind A or B lose it |
+| Contact zone | 25 points centred on the midpoint of duel players A and B: 5 offsets along the line perpendicular to A→B (−0.3 to +0.3 m) × 5 heights (0.1 to 1.3 m) | `contact.*`; side-on officials see it all, officials behind A or B lose it. In a handball the ball stands in for B: the zone lies between A and the ball's offset from A at t0, and moves with A (added in M3). The ball blocks nothing |
 | Occluders | Every tracked body except the official, including A and B | A body never blocks a sample point inside its own footprint. A body whose footprint holds the official's eye counts only as its half beyond the eye: it blocks sight lines heading to its side, none heading away (added in M2) |
 | Window | 50 frames (2.0 s at 25 fps) ending at contact frame t0 | `window.seconds` |
 | Officials | The referee; assistants too if the data tracks them | Checked in M1 |
@@ -81,7 +80,7 @@ Here e(t) is the official's eye point, p\_i(t) are N sample points on the contac
 
 - **Official:** the referee or an assistant referee.
 - **Duel:** two opposing players contesting the ball or making contact.
-- **Incident:** a confirmed duel with a contact frame t0 and players A and B.
+- **Incident:** a confirmed duel with a contact frame t0 and players A and B; or a handball, with player A and the ball in B's place.
 - **Sighted / unsighted:** V̄ ≥ 0.5 or below; a placeholder threshold in config, revisited in Phase 1.
 
 ## Tech stack and repo layout
@@ -117,7 +116,7 @@ sightline/
 │   ├── visibility/           # contact zone, V(t), jitter
 │   ├── scoring/              # distance bands, Q, flags
 │   ├── incidents/            # candidate generation, SQLite store
-│   ├── ghost/                # stretch: reachable-disc search
+│   ├── ghost/                # empty: the ghost referee moved to Phase 1
 │   └── api/                  # FastAPI app
 ├── web/                      # viewer and tagger (Vite, TypeScript, three.js)
 ├── tests/
@@ -167,7 +166,7 @@ Also check in M1 and record in `DATA_NOTES.md`: how many `referee`-role tracks a
 
 | Table | Fields |
 | --- | --- |
-| `incidents` | incident\_id, match\_id, half, t0\_frame, player\_a, player\_b, source (bas\_tackle, bas\_block, bas\_free\_kick, proximity), rank\_score |
+| `incidents` | incident\_id, match\_id, half, t0\_frame, player\_a, player\_b (null in a handball, with the ball's offset and height instead), source (dfl\_foul, dfl\_handball, dfl\_tackle, proximity; revised in M3), rank\_score, and the evidence for t0 (M3) |
 | `labels` | incident\_id, is\_duel, t0\_frame, player\_a, player\_b, outcome (foul\_given, play\_on, unclear), contact\_type, confidence (1–3), notes, tagged\_at |
 | `results` | incident\_id, official\_track\_id, official\_role, v\_series (JSON), v\_mean, v\_t0, v\_min, v\_p10, v\_p90, distance\_m, band, q, low\_confidence, engine\_version, config\_hash |
 
@@ -207,7 +206,7 @@ The intersection test: project the segment onto the pitch plane and solve the qu
 
 ## Milestones
 
-Nine milestones over 12 weeks; Claude Code builds one per session, and William's tagging runs alongside M5. The demo freezes on Feb 15 and the gate closes on Feb 22.
+Nine milestones over 12 weeks; Claude Code builds one per session, and William's tagging runs alongside M5. The demo freezes on Feb 15 and the gate closes on Feb 22. M1b was added on 2026-12-06 and M7 left Phase 0 on 2026-12-23; the embedded schedule predates both.
 
 &#91;embedded content: Phase 0 schedule · 9 milestones, 1 gate\]
 
@@ -252,14 +251,19 @@ Added on 2026-12-06, after M1 found that SoccerTrack v2 tracks no officials (see
 
 ### M3 · Incident candidates and store (Dec 29–Jan 4)
 
+Revised on 2026-12-23 for DFL, where officials are scored (see `DECISIONS.md`). The roadmap first wrote M3 for SoccerTrack v2's BAS events; only the DFL halves that track the referee (J03WMX and J03WN1) give candidates, since nothing elsewhere can be scored.
+
 **Build:**
 
-- From BAS tackle and block events: the actor is player A; B is the nearest opponent at the event frame.
-- From BAS free kicks: search back up to 60 s for the last contact between opponents (within 1.0 m) before play stops (mean player speed under 1.5 m/s for 2 s).
-- From proximity: opponents within 1.0 m and closing faster than 2 m/s, de-duplicated within 3 s.
+- From DFL `TacklingGame` events: the winner is player A and the loser B. t0 is their closest approach from 6 s before the logged time to 2 s after, since DFL logs events after they happen.
+- From DFL `Foul` events: the fouler is A and the fouled player B. t0 is their closest approach in the 6 s before the whistle (the ball going dead, from DFL's `BallStatus`). Each foul's "fouled" `TacklingGame` twin merges into it.
+- From DFL handball fouls (added 2026-12-23): the fouler is A and the ball stands in for B. t0 is where the ball, in play and at least 0.5 m up, passes closest to A in the 6 s before the whistle, or up to the logged time if play went on.
+- DFL `FreeKick` events merge into the foul or handball they restart play after, rather than being counted again.
+- From proximity: opponents within 1.0 m and closing faster than 2 m/s, with the ball in play or dead (dead-ball contact added 2026-12-23).
+- One candidate per incident: the same two players (or player and ball) within 3 s, keeping fouls over handballs over tackles over proximity.
 - SQLite store, `sightline candidates`, and a ranking that mixes sources, matches and pitch zones in the tagging queue.
 
-**Done when:** there are 300+ candidates across at least 8 matches, each with match, half, t0, A and B. All thresholds are in config.
+**Done when:** there are 300+ candidates from the DFL matches that track officials, each with match, half, t0, A and B. All thresholds are in config.
 
 ### M4 · Tagging tool (Jan 5–11)
 
@@ -280,7 +284,7 @@ Added on 2026-12-06, after M1 found that SoccerTrack v2 tracks no officials (see
 
 **Build:**
 
-- `sightline score`: run the engine on every confirmed duel for every tracked official; store engine\_version and config\_hash with each result.
+- `sightline score`: run the engine on every confirmed incident (duels and handballs) for every tracked official, the referee and both assistants; store engine\_version and config\_hash with each result.
 - `make figures`: V̄ histogram, V̄ against distance with bands shaded, V̄ by pitch zone, called and uncalled contacts compared (descriptive only), and a table of low-confidence incidents.
 - Sensitivity table: re-score with radius 0.25 and 0.35 m and eye height 1.55 and 1.75 m; report how far V̄ moves.
 
@@ -297,13 +301,9 @@ Added on 2026-12-06, after M1 found that SoccerTrack v2 tracks no officials (see
 
 **Done when:** `make demo` runs offline on a laptop; 10 curated incidents each load in under 1 s; a test confirms the V shown in the viewer equals the stored result.
 
-### M7 · Stretch: simple ghost referee (Feb 2–15)
+### M7 · Moved to Phase 1: ghost referee
 
-Cut this first if the schedule slips.
-
-**Build:** a reachable disc around the official's position at t0 − 2 s, radius = 2 s × their 99th-percentile speed that match. Grid-search it at 0.5 m spacing for the eye point with the best V(t0), excluding points within 2 m of any player. Show the ghost and its V beside the real position.
-
-**Done when:** every incident shows a ghost, and the method's limits are logged in `DECISIONS.md`.
+Removed from Phase 0 on 2026-12-23 (see `DECISIONS.md`). Suggesting where each official could have stood, and a better route there, is Phase 1 work (see Scope). The simple version planned here, kept for Phase 1 to start from: a reachable disc around the official's position at t0 − 2 s, radius = 2 s × their 99th-percentile speed that match, grid-searched at 0.5 m for the eye point with the best V(t0), excluding points within 2 m of any player. M8 keeps its number.
 
 ### M8 · Write-up assets and demo freeze (Feb 9–22)
 
@@ -372,9 +372,9 @@ Copy this list into `CLAUDE.md` at the repo root.
 
 ## Open decisions for William
 
-- [ ] Contact zone: keep the 25-point patch between the players, or sample both players' facing surfaces? Default: the patch.
-- [ ] If assistants are tracked, score them in Phase 0 too? Default: yes, same engine, no offside metrics.
-- [ ] Keep the ghost-referee stretch for the Sloan demo, or cut it?
+- [ ] Contact zone: keep the 25-point patch between the players, or sample both players' facing surfaces? Default: the patch. (Decided 2026-12-23 for handballs: the ball stands in for B.)
+- [x] If assistants are tracked, score them in Phase 0 too? Yes (2026-12-23): every incident is scored for the referee and both assistants, with no offside metrics.
+- [x] Keep the ghost-referee stretch for the Sloan demo, or cut it? Cut from Phase 0 (2026-12-23); the ghost referee and route suggestions are Phase 1.
 - [ ] Demo: local only, or a hosted static build with attribution?
 - [ ] Ask a second tagger, ideally a referee, to double-tag 20 incidents so agreement can be reported?
 - [ ] Sanity-check body radius (0.30 m), height (1.80 m) and eye height (1.65 m) with a referee.
