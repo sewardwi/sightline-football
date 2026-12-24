@@ -186,6 +186,18 @@ Checked 2026-12-09 on the four halves that track officials (J03WMX and J03WN1), 
 
 The closest is 0.00 m (J03WN1 2nd). Two real bodies can't be this close together, so these frames show tracking error.
 
+### DFL: when duels happen
+
+Checked 2026-12-23 on the four halves that track officials (J03WMX and J03WN1), for M3's contact frames. They hold 422 `TacklingGame`, 43 `Foul` and 47 `FreeKick` events.
+
+- **Every foul with a fouled player is logged twice.** 38 of the 43 fouls also appear as a `TacklingGame` with `WinnerResult="fouled"`, whose `Winner` is the fouled player and `Loser` the fouler, logged 0.16 to 6.1 s (median 0.24 s) before the `Foul`. All 38 "fouled" tackling games pair with a foul this way. The other 5 fouls are 3 handballs, which name no fouled player, and 2 with no twin.
+- **A `TacklingGame` is logged about 1 s after the duel.** In the 10 s before and 3 s after its logged time, its winner and loser are closest a median 1.2 s before it (10th to 90th percentile: 3.4 s before to 1.0 s after), and a median 0.59 m apart there (90% within 1.1 m). At the logged frame itself they are a median 2.9 m apart. The ball passes closest to the event's position a median 1.1 s before the logged time too, so position and tracking agree on when.
+- **Fouls are logged around the whistle.** In these four halves 25 of the 43 fouls are logged with the ball already dead, and the ball goes dead a median 0.3 s before the logged time (10th to 90th percentile: 2.9 s before to 1.1 s after; within 2 s for 79%). Across all 7 matches it goes dead a median 0.2 s after (see "event timing" above). Fouler and fouled are closest a median 1.8 s before the ball goes dead (10th to 90th percentile: 4.3 to 0.8 s before).
+- **`BallStatus` marks the whistle cleanly.** The four halves have 209 spells in play and 210 dead; only 2 of each last 5 frames or fewer. It misses one stoppage: in J03WMX's second half, a foul logged at frame 59,837 is followed by a free kick decided and taken with `BallStatus` still 1, a quick free kick. The ball next goes dead 12 s later.
+- **A `FreeKick`'s `DecisionTimestamp` comes after the whistle**, a median 3.7 s after the ball goes dead (10th to 90th percentile 1.9 to 11.2 s) and once 141 s after (a goal disallowed for handball after a video review). Of the 47 free kicks, 42 follow a foul logged during their stoppage or up to 10 s before it began (2 of those fouls are handballs), and 5 follow an `Offside`. None is left unexplained.
+- **Proximity:** opponents within 1.0 m and closing faster than 2 m/s meet 619 times in the four halves, 513 of them with the ball in play.
+- **Checking t0 against the event position:** with t0 found as M3 does (`DECISIONS.md`, 2026-12-23), a `TacklingGame`'s position lies a median 1.5 m from its players' midpoint at t0, against 2.8 m at its logged frame. For fouls, using their twin's position, it's 1.6 m against 3.0 m.
+
 ## Implications for later milestones
 
 - **[SoccerTrack v2] Officials:** it can't be used to score them. M5 scores the two DFL Bundesliga matches instead.
@@ -193,8 +205,11 @@ The closest is 0.00 m (J03WN1 2nd). Two real bodies can't be this close together
 - **[SoccerTrack v2] M1 / M3:** a 5-frame centred-difference velocity on stepped positions alternates between 0 and about 6.5 m/s (one 1.05 m cell in 0.16 s). Speeds need smoothing over a longer window before the closing-speed and stoppage thresholds mean anything.
 - **[SoccerTrack v2] Identity:** re-link players across halves by more than `player_id` (it changes for many players at half-time).
 - **[SoccerTrack v2] Uncertainty:** the 0.3 m position jitter in the config matches the grid's quantisation error in x, and overstates it in y.
-- **[DFL] M3:** fouls name both players (`Fouler`, `Fouled`) but no position and only a logged time; a foul's contact frame has to be found from the tracking before the whistle (the ball going dead). `TacklingGame` gives winner, loser and position. Event times need a search window of several seconds.
-- **[DFL] M3:** `BallStatus` gives dead-ball moments directly, so the roadmap's "mean player speed under 1.5 m/s for 2 s" stoppage rule isn't needed for DFL.
+- **[DFL] M3 (done):** fouls name both players (`Fouler`, `Fouled`) but no position and only a logged time; a foul's contact frame has to be found from the tracking before the whistle (the ball going dead). `TacklingGame` gives winner, loser and position. Event times need a search window of several seconds. M3 searches 6 s back from a foul's whistle, and from 6 s before to 2 s after a tackle's logged time.
+- **[DFL] M3 (done):** `BallStatus` gives dead-ball moments directly, so the roadmap's "mean player speed under 1.5 m/s for 2 s" stoppage rule isn't needed for DFL.
+- **[DFL] M3 (done):** a foul's "fouled" `TacklingGame` twin is the same duel, so the two give one candidate. Any count of "tackling games and fouls" otherwise holds 38 duels twice.
+- **[DFL] M4:** a DFL foul is a foul the referee gave, so "foul given" is known for every `dfl_foul` candidate; the store links each candidate to its DFL events (`incident_events`).
+- **[DFL] M5:** score duels at the store's t0, not at an event's logged frame: the logged frame is a median 1.1 s after the contact, and at it the two players are a median 2.9 m apart.
 - **[DFL] M4:** there is no video, so the tagger's video panel has nothing to show for DFL matches.
 - **[DFL] Uncertainty:** positions are continuous at 1 cm resolution; the 0.3 m jitter is a statement about tracking error, not quantisation.
 - **[DFL] M2 / M5:** in the 0.1–0.6% of frames where the referee is within 0.30 m of a player, the eye is inside that player's cylinder. The engine's half-plane rule (`DECISIONS.md`, 2026-12-20) lets that player block only the sight lines heading to its side. Few of these frames fall in incident windows: one run of 1,386 (462 tackles and fouls × 3 officials) has any.

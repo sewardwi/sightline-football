@@ -32,7 +32,7 @@ download: ## Fetch DATASETS into data/raw/<dataset>/ (SoccerTrack needs a Huggin
 ingest: ## Ingest DATASETS into data/parquet/<dataset>/ and reports/ingest_report_<dataset>.md
 	for dataset in $(DATASETS); do $(RUN) sightline ingest $$dataset || exit 1; done
 
-candidates: ## Generate candidate duels for tagging (M3)
+candidates: ## Find candidate duels (DFL) into data/sightline.db and reports/candidates_report.md
 	$(RUN) sightline candidates
 
 serve: ## Run the tagger and viewer backend (M4)

@@ -7,7 +7,7 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from sightline.config import DEFAULT_CONFIG_PATH, Config, load_config
+from sightline.config import DEFAULT_CONFIG_PATH, Config, config_hash, load_config
 
 
 @pytest.fixture
@@ -108,6 +108,15 @@ def test_derived_counts(raw: dict[str, Any]) -> None:
             id="percentiles reversed",
         ),
         pytest.param([("low_confidence.max_jitter_range", 1.5)], id="share above 1"),
+        pytest.param([("candidates.tackle_search_before_s", -1.0)], id="negative search window"),
+        pytest.param([("candidates.dedup_s", float("nan"))], id="nan dedup window"),
+        pytest.param([("candidates.proximity.radius_m", 0.0)], id="zero proximity radius"),
+        pytest.param(
+            [("candidates.proximity.closing_speed_mps", -2.0)], id="negative closing speed"
+        ),
+        pytest.param([("candidates.ranking.zones_along_length", 0)], id="no pitch zones"),
+        pytest.param([("candidates.ranking.seed", -1)], id="negative ranking seed"),
+        pytest.param([("candidates.matches", ["DFL-MAT-J03WMX"])], id="unknown candidates key"),
         pytest.param([("body.radius_cm", 30)], id="unknown key"),
         pytest.param([("ghost", {})], id="unknown section"),
     ],
@@ -144,6 +153,21 @@ def test_rejects_invalid_config(raw: dict[str, Any], changes: list[tuple[str, An
 )
 def test_accepts_edge_cases(raw: dict[str, Any], changes: list[tuple[str, Any]]) -> None:
     Config.model_validate(_apply(raw, changes))
+
+
+def test_spans_become_whole_frames(raw: dict[str, Any]) -> None:
+    cfg = Config.model_validate(raw)
+    assert cfg.frames(cfg.candidates.tackle_search_before_s) == 150
+    assert cfg.frames(0.0) == 0
+    assert cfg.frames(0.05) == 1  # to the nearest frame at 25 fps
+
+
+def test_config_hash_tracks_every_value(raw: dict[str, Any]) -> None:
+    base = config_hash(Config.model_validate(raw))
+    assert base == config_hash(load_config())
+    assert len(base) == 64
+    changed = Config.model_validate(_apply(raw, [("candidates.dedup_s", 2.0)]))
+    assert config_hash(changed) != base
 
 
 def test_rejects_missing_section(raw: dict[str, Any]) -> None:

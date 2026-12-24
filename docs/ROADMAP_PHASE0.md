@@ -167,7 +167,7 @@ Also check in M1 and record in `DATA_NOTES.md`: how many `referee`-role tracks a
 
 | Table | Fields |
 | --- | --- |
-| `incidents` | incident\_id, match\_id, half, t0\_frame, player\_a, player\_b, source (bas\_tackle, bas\_block, bas\_free\_kick, proximity), rank\_score |
+| `incidents` | incident\_id, match\_id, half, t0\_frame, player\_a, player\_b, source (dfl\_foul, dfl\_tackle, proximity; revised in M3), rank\_score, and the evidence for t0 (M3) |
 | `labels` | incident\_id, is\_duel, t0\_frame, player\_a, player\_b, outcome (foul\_given, play\_on, unclear), contact\_type, confidence (1–3), notes, tagged\_at |
 | `results` | incident\_id, official\_track\_id, official\_role, v\_series (JSON), v\_mean, v\_t0, v\_min, v\_p10, v\_p90, distance\_m, band, q, low\_confidence, engine\_version, config\_hash |
 
@@ -252,14 +252,18 @@ Added on 2026-12-06, after M1 found that SoccerTrack v2 tracks no officials (see
 
 ### M3 · Incident candidates and store (Dec 29–Jan 4)
 
+Revised on 2026-12-23 for DFL, where officials are scored (see `DECISIONS.md`). The roadmap first wrote M3 for SoccerTrack v2's BAS events; only the DFL halves that track the referee (J03WMX and J03WN1) give candidates, since nothing elsewhere can be scored.
+
 **Build:**
 
-- From BAS tackle and block events: the actor is player A; B is the nearest opponent at the event frame.
-- From BAS free kicks: search back up to 60 s for the last contact between opponents (within 1.0 m) before play stops (mean player speed under 1.5 m/s for 2 s).
-- From proximity: opponents within 1.0 m and closing faster than 2 m/s, de-duplicated within 3 s.
+- From DFL `TacklingGame` events: the winner is player A and the loser B. t0 is their closest approach from 6 s before the logged time to 2 s after, since DFL logs events after they happen.
+- From DFL `Foul` events: the fouler is A and the fouled player B. t0 is their closest approach in the 6 s before the whistle (the ball going dead, from DFL's `BallStatus`). Each foul's "fouled" `TacklingGame` twin merges into it.
+- DFL `FreeKick` events merge into the foul they restart play after, rather than being counted again.
+- From proximity: opponents within 1.0 m and closing faster than 2 m/s with the ball in play.
+- One candidate per duel: the same two players within 3 s, keeping fouls over tackles over proximity.
 - SQLite store, `sightline candidates`, and a ranking that mixes sources, matches and pitch zones in the tagging queue.
 
-**Done when:** there are 300+ candidates across at least 8 matches, each with match, half, t0, A and B. All thresholds are in config.
+**Done when:** there are 300+ candidates from the DFL matches that track officials, each with match, half, t0, A and B. All thresholds are in config.
 
 ### M4 · Tagging tool (Jan 5–11)
 

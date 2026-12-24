@@ -61,3 +61,23 @@ uncertainty:                     # jitter every position; report a percentile ra
 low_confidence:                  # flag an incident when either limit is exceeded
   max_missing_or_interpolated_share: 0.20   # official, A or B, as a share of window frames
   max_jitter_range: 0.30                    # width of the p10–p90 range of V̄
+
+candidates:                      # M3: candidate duels for tagging (`sightline candidates`, DFL)
+  # A DFL event is logged after it happens (a median 1.2 s after a tackle's closest approach),
+  # so each candidate's contact frame t0 is found in the tracking: see docs/DATA_NOTES.md (DFL).
+  tackle_search_before_s: 6.0    # a tackle's t0: A and B's closest approach from 6 s before its log ...
+  tackle_search_after_s: 2.0     # ... to 2 s after it (some events are logged early)
+  foul_search_before_s: 6.0      # a foul's t0: A and B's closest approach in the 6 s up to the whistle
+  whistle_max_before_s: 10.0     # the whistle: the ball went dead up to 10 s before the foul was logged ...
+  whistle_max_after_s: 3.0       # ... or goes dead up to 3 s after; if neither, the foul is searched like a tackle
+  foul_tackle_link_s: 10.0       # a "fouled" TacklingGame logged within 10 s of its Foul is the same incident
+  free_kick_link_before_s: 10.0  # a free kick joins the foul logged up to 10 s before its stoppage, or during it
+  dedup_s: 3.0                   # the same two players within 3 s are one duel; fouls beat tackles beat proximity
+  proximity:                     # the roadmap's proximity rule
+    radius_m: 1.0                # opponents within 1.0 m ...
+    closing_speed_mps: 2.0       # ... closing faster than 2 m/s
+    ball_in_play_only: true      # ... while the ball is in play (DFL BallStatus)
+  ranking:                       # the tagging queue takes sources, then matches, then zones in turn
+    zones_along_length: 3        # pitch zones: thirds along x (stadium-fixed) ...
+    zones_across_width: 3        # ... by thirds across y
+    seed: 0                      # shuffles candidates within each source, match and zone, reproducibly
