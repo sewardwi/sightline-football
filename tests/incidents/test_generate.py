@@ -20,7 +20,7 @@ from sightline.incidents.generate import (
     CandidatesResult,
     NoOfficialsError,
     generate,
-    read_alive,
+    read_ball,
 )
 from sightline.incidents.model import Source, SourceEvent
 from sightline.incidents.store import read_candidates, read_info
@@ -79,6 +79,13 @@ def test_the_foul_is_found_before_its_whistle(run: CandidatesResult) -> None:
     assert foul.incident.t0_frame == a["frame"][int(np.argmin(distance))]
     assert foul.distance_m == pytest.approx(distance.min(), abs=1e-4)
     assert foul.incident.t0_frame < WHISTLE
+
+
+def test_contact_after_the_whistle_counts(run: CandidatesResult) -> None:
+    near = [s.candidate for s in run.stored if s.candidate.source is Source.PROXIMITY]
+    t0s = sorted(c.incident.t0_frame for c in near)
+    assert t0s == [37_628, 38_127, 38_173]  # the last two after the foul's whistle
+    assert all(t0 > WHISTLE for t0 in t0s[1:])
 
 
 def test_tackles_are_found_near_their_logged_frames(run: CandidatesResult) -> None:
@@ -144,10 +151,12 @@ def test_without_officials_there_is_nothing_to_score(tmp_path: Path) -> None:
         generate(CFG, tmp_path, tmp_path / "db", tmp_path / "reports")
 
 
-def test_read_alive_is_indexed_from_frame_0() -> None:
+def test_read_ball_is_indexed_from_frame_0() -> None:
     track = HalfTrack.read(FIXTURES / "clip_tracks.parquet")
-    alive = read_alive(FIXTURES / "clip_ball.parquet", track)
-    assert len(alive) == 38_259
-    assert not alive[:37_509].any()  # before the clip: no ball, so not in play
-    assert alive[WHISTLE - 1]
-    assert not alive[WHISTLE]
+    ball = read_ball(FIXTURES / "clip_ball.parquet", track)
+    assert len(ball.alive) == len(ball.xyz_m) == 38_259
+    assert not ball.alive[:37_509].any()  # before the clip: no ball, so not in play
+    assert np.isnan(ball.xyz_m[:37_509]).all()
+    assert np.isfinite(ball.xyz_m[37_509:]).all()
+    assert ball.alive[WHISTLE - 1]
+    assert not ball.alive[WHISTLE]

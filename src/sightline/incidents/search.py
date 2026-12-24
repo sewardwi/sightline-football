@@ -4,12 +4,15 @@ Dataset events say who duelled but not exactly when (DFL logs an event after it 
 so a candidate's contact frame t0 is found here, in the tracking:
 
 - `closest_approach`: the frame in a window where two players are closest.
+- `ball_approach`: the frame in a window where the ball, in play and off the ground, passes
+  closest to a player: a handball's contact.
 - `whistle_frame`: the frame the ball went dead for an event logged at a given frame, from
   a per-frame in-play mask (DFL's `BallStatus`).
 - `proximity_encounters`: every time two opponents come within `radius_m` of each other
   while closing faster than `closing_speed_mps`, the roadmap's proximity rule.
 
-Distances are in metres between tracked foot positions, computed in float64.
+Distances are in metres across the pitch, between tracked foot positions and the ball's
+position below it, computed in float64.
 """
 
 from dataclasses import dataclass
@@ -36,6 +39,39 @@ class Approach:
     y_m: float
     first_frame: int  # the frames searched
     last_frame: int
+
+
+@dataclass(frozen=True, eq=False)
+class Ball:
+    """One half's ball, frame by frame from frame 0.
+
+    `xyz_m` (F, 3) holds x_m, y_m and z_m, NaN where the ball is untracked; `alive` (F,)
+    whether it is in play (DFL's `BallStatus`), False where untracked.
+    """
+
+    xyz_m: FloatArray
+    alive: BoolArray
+
+    def __post_init__(self) -> None:
+        if self.xyz_m.ndim != 2 or self.xyz_m.shape[1] != 3:
+            raise ValueError(f"xyz_m must be (frames, 3): x_m, y_m, z_m; not {self.xyz_m.shape}")
+        if self.alive.shape != (len(self.xyz_m),):
+            raise ValueError(
+                f"{len(self.xyz_m)} frames of position but {self.alive.shape} of status"
+            )
+
+
+@dataclass(frozen=True)
+class BallApproach:
+    """Where the ball passes closest to a player within the frames searched.
+
+    `approach.distance_m` is the ball's distance from the player across the pitch, and
+    (`approach.x_m`, `approach.y_m`) their midpoint.
+    """
+
+    approach: Approach
+    offset_m: tuple[float, float]  # the ball's position minus the player's there
+    z_m: float  # the ball's height there
 
 
 @dataclass(frozen=True)
@@ -84,6 +120,46 @@ def closest_approach(track: HalfTrack, a: int, b: int, first: int, last: int) ->
         y_m=float((ya[i] + yb[i]) / 2),
         first_frame=first,
         last_frame=last,
+    )
+
+
+def ball_approach(
+    track: HalfTrack, ball: Ball, a: int, first: int, last: int, min_height_m: float
+) -> BallApproach | None:
+    """The frame from `first` to `last` (inclusive) where the ball passes closest to track `a`.
+
+    Only frames where `a` and the ball are tracked, the ball is in play, and it is at least
+    `min_height_m` up count; ties go to the earliest frame. A window starting before frame
+    0 starts at 0. None if no frame counts.
+    """
+    first = max(first, 0)
+    rows = (
+        track.frames(first, last)
+        .filter((pl.col("track_id") == a) & (pl.col("frame") < len(ball.alive)))
+        .select("frame", pl.col("x_m").cast(pl.Float64), pl.col("y_m").cast(pl.Float64))
+        .sort("frame")
+    )
+    frames = rows["frame"].to_numpy()
+    ball_xyz = ball.xyz_m[frames]
+    counts = ball.alive[frames] & np.isfinite(ball_xyz).all(axis=1)
+    counts &= ball_xyz[:, 2] >= min_height_m
+    if not counts.any():
+        return None
+    dx = ball_xyz[:, 0] - rows["x_m"].to_numpy()
+    dy = ball_xyz[:, 1] - rows["y_m"].to_numpy()
+    distance = np.where(counts, np.hypot(dx, dy), np.inf)
+    i = int(np.argmin(distance))
+    return BallApproach(
+        approach=Approach(
+            frame=int(frames[i]),
+            distance_m=float(distance[i]),
+            x_m=float(rows["x_m"][i] + dx[i] / 2),
+            y_m=float(rows["y_m"][i] + dy[i] / 2),
+            first_frame=first,
+            last_frame=last,
+        ),
+        offset_m=(float(dx[i]), float(dy[i])),
+        z_m=float(ball_xyz[i, 2]),
     )
 
 

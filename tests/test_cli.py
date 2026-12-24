@@ -155,12 +155,14 @@ def test_candidates_without_data_says_to_ingest(
     assert "sightline ingest dfl" in result.output
 
 
-def test_candidates_stores_the_clips_duels(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_candidates_stores_the_clips_candidates(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     write_clip(_candidate_paths(monkeypatch, tmp_path))
     result = runner.invoke(app, ["candidates"])
     assert result.exit_code == 0, result.output
-    assert "Stored 6 candidates (1 dfl_foul, 4 dfl_tackle, 1 proximity)" in result.output
-    assert len(read_candidates(tmp_path / "sightline.db")) == 6
+    assert "Stored 8 candidates (1 dfl_foul, 4 dfl_tackle, 3 proximity)" in result.output
+    assert len(read_candidates(tmp_path / "sightline.db")) == 8
     assert (tmp_path / "reports" / "candidates_report.md").exists()
 
 

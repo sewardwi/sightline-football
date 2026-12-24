@@ -1,10 +1,12 @@
-"""Candidate duels: building them from the tracking, the proximity source, and de-duplication.
+"""Candidates: building them from the tracking, the proximity source, and de-duplication.
 
-Every source ends the same way: two opposing players, a window of frames, and their
-closest approach in it as the contact frame t0 (`make_candidate`). The dataset-specific
-event sources live beside this module (`incidents.dfl`); proximity needs only the tracking
-(`proximity_candidates`). The same duel often comes from several sources, so
-`deduplicate` keeps one candidate per pair of players within `candidates.dedup_s`.
+Every duel source ends the same way: two opposing players, a window of frames, and their
+closest approach in it as the contact frame t0 (`make_candidate`). A handball is one player
+and the ball instead, with t0 where the ball passes closest to the player
+(`ball_candidate`). The dataset-specific event sources live beside this module
+(`incidents.dfl`); proximity needs only the tracking (`proximity_candidates`). The same
+duel often comes from several sources, so `deduplicate` keeps one candidate per pair of
+players within `candidates.dedup_s`.
 """
 
 from collections import Counter, defaultdict
@@ -18,7 +20,13 @@ from sightline.config import Config
 from sightline.data.tracks import OFFICIAL_ROLES, HalfTrack
 from sightline.incidents.model import Candidate, Incident, Source, SourceEvent
 from sightline.incidents.ranking import pitch_zone
-from sightline.incidents.search import Approach, closest_approach, proximity_encounters
+from sightline.incidents.search import (
+    Approach,
+    Ball,
+    ball_approach,
+    closest_approach,
+    proximity_encounters,
+)
 
 
 @dataclass(frozen=True)
@@ -57,6 +65,8 @@ class NoCandidate(Exception):
 
 NOT_OPPONENTS = "its players aren't two opponents tracked in the half"
 NEVER_TOGETHER = "its players are never tracked together in the window"
+NOT_TRACKED = "its player isn't tracked in the half"
+NO_BALL_IN_REACH = "the ball is never in play at hand height with its player tracked in the window"
 
 
 def event_candidate(
@@ -131,6 +141,51 @@ def make_candidate(
     )
 
 
+def ball_candidate(
+    track: HalfTrack,
+    roster: Roster,
+    ball: Ball,
+    person_a: str,
+    first: int,
+    last: int,
+    source: Source,
+    cfg: Config,
+    *,
+    logged_frame: int | None = None,
+    whistle_frame: int | None = None,
+    events: Iterable[SourceEvent] = (),
+) -> Candidate:
+    """A candidate for a player against the ball, with t0 where the ball passes closest.
+
+    Searches frames `first` to `last` for the ball in play and at least
+    `candidates.handball.min_ball_height_m` up. Raises `NoCandidate` if the person isn't a
+    player tracked in the half, or no frame in the window counts.
+    """
+    a = roster.track_of.get(person_a)
+    if a is None:
+        raise NoCandidate(NOT_TRACKED)
+    found = ball_approach(track, ball, a, first, last, cfg.candidates.handball.min_ball_height_m)
+    if found is None:
+        raise NoCandidate(NO_BALL_IN_REACH)
+    approach = found.approach
+    return Candidate(
+        incident=Incident(track.match_id, track.half, approach.frame, a, None, found.offset_m),
+        source=source,
+        person_a=person_a,
+        person_b=None,
+        distance_m=approach.distance_m,
+        x_m=approach.x_m,
+        y_m=approach.y_m,
+        zone=pitch_zone(approach.x_m, approach.y_m, cfg.pitch, cfg.candidates.ranking),
+        search_first_frame=approach.first_frame,
+        search_last_frame=approach.last_frame,
+        logged_frame=logged_frame,
+        whistle_frame=whistle_frame,
+        ball_z_m=found.z_m,
+        events=tuple(events),
+    )
+
+
 def proximity_candidates(
     track: HalfTrack, roster: Roster, alive: npt.ArrayLike | None, cfg: Config
 ) -> list[Candidate]:
@@ -153,19 +208,19 @@ def proximity_candidates(
 def deduplicate(
     candidates: Sequence[Candidate], window_frames: int
 ) -> tuple[list[Candidate], Counter[tuple[Source, Source]]]:
-    """One candidate per duel: the same two players with t0s at most `window_frames` apart.
+    """One candidate per incident: the same pair with t0s at most `window_frames` apart.
 
-    Of a group of duplicates the most trusted source wins (fouls, then tackles, then
-    proximity); between equals, the one whose players come closest, then the earlier. The
-    winner keeps its own t0, A and B, and gains the others' source events. Returns the
-    survivors in match, half and t0 order, and how many of each (winner's source, merged
-    source) were merged.
+    A pair is two players, or a player and the ball. Of a group of duplicates the most
+    trusted source wins (fouls, handballs, tackles, then proximity); between equals, the
+    one whose players come closest, then the earlier. The winner keeps its own t0, A and
+    B, and gains the others' source events. Returns the survivors in match, half and t0
+    order, and how many of each (winner's source, merged source) were merged.
     """
     ranked = sorted(
         candidates, key=lambda c: (c.source.priority, c.distance_m, c.incident.t0_frame)
     )
     kept: list[Candidate] = []
-    by_pair: dict[tuple[str, int, frozenset[int]], list[int]] = defaultdict(list)
+    by_pair: dict[tuple[str, int, frozenset[int | None]], list[int]] = defaultdict(list)
     merges: Counter[tuple[Source, Source]] = Counter()
     for candidate in ranked:
         t0 = candidate.incident.t0_frame
@@ -185,4 +240,5 @@ def deduplicate(
 def chronological(candidate: Candidate) -> tuple[str, int, int, int, int, int]:
     """Chronological order: match, half, t0, then source and players to break ties."""
     i = candidate.incident
-    return (i.match_id, i.half, i.t0_frame, candidate.source.priority, i.player_a, i.player_b)
+    b = -1 if i.player_b is None else i.player_b  # the ball sorts before any track
+    return (i.match_id, i.half, i.t0_frame, candidate.source.priority, i.player_a, b)

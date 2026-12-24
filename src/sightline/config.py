@@ -195,6 +195,17 @@ class ProximityConfig(_Section):
     ball_in_play_only: bool
 
 
+class HandballConfig(_Section):
+    """Handballs: player A against the ball, with contact where the ball passes A.
+
+    The ball counts only in play and at least `min_ball_height_m` up. A handball play went
+    on after is searched up to `search_after_s` after its logged time.
+    """
+
+    search_after_s: NonNegativeFloat
+    min_ball_height_m: NonNegativeFloat
+
+
 class RankingConfig(_Section):
     """How the tagging queue mixes sources, matches and pitch zones.
 
@@ -208,7 +219,7 @@ class RankingConfig(_Section):
 
 
 class CandidatesConfig(_Section):
-    """Candidate duels for tagging: their sources, contact frames and de-duplication.
+    """Candidates for tagging: their sources, contact frames and de-duplication.
 
     Every `_s` value is a span of time in seconds, turned into frames at `tracking.fps`.
     """
@@ -221,6 +232,7 @@ class CandidatesConfig(_Section):
     foul_tackle_link_s: NonNegativeFloat
     free_kick_link_before_s: NonNegativeFloat
     dedup_s: NonNegativeFloat
+    handball: HandballConfig
     proximity: ProximityConfig
     ranking: RankingConfig
 

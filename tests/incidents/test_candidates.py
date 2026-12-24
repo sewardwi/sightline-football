@@ -1,4 +1,6 @@
-"""Candidates: the roster, proximity candidates, and one candidate per duel."""
+"""Candidates: the roster, proximity candidates, and one candidate per incident."""
+
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -54,8 +56,33 @@ def test_a_candidate_must_lie_in_its_search_window() -> None:
         )
 
 
+def _handball(t0: int, a: int = A, events: tuple[SourceEvent, ...] = ()) -> Candidate:
+    return Candidate(
+        incident=Incident("M", 1, t0, a, None, ball_offset_m=(0.2, 0.0)),
+        source=Source.DFL_HANDBALL,
+        person_a=f"P{a}",
+        person_b=None,
+        distance_m=0.2,
+        x_m=0.0,
+        y_m=0.0,
+        zone="x2-y2",
+        search_first_frame=t0,
+        search_last_frame=t0,
+        ball_z_m=1.2,
+        events=events,
+    )
+
+
+def test_a_ball_candidate_names_no_player_b() -> None:
+    with pytest.raises(ValueError, match="ball"):
+        replace(_handball(100), person_b="P3")
+    with pytest.raises(ValueError, match="ball"):
+        replace(_candidate(Source.DFL_FOUL, 100), person_b=None)
+
+
 def test_sources_are_ranked_fouls_first() -> None:
-    assert [s.priority for s in (Source.DFL_FOUL, Source.DFL_TACKLE, Source.PROXIMITY)] == [0, 1, 2]
+    ranked = (Source.DFL_FOUL, Source.DFL_HANDBALL, Source.DFL_TACKLE, Source.PROXIMITY)
+    assert [s.priority for s in ranked] == [0, 1, 2, 3]
 
 
 def test_duplicates_keep_the_most_trusted_source() -> None:
@@ -93,6 +120,20 @@ def test_different_duels_are_kept(other: Candidate) -> None:
     kept, merges = deduplicate([_candidate(Source.DFL_FOUL, 100), other], WINDOW)
     assert len(kept) == 2
     assert not merges
+
+
+def test_a_handball_is_never_a_duplicate_of_a_duel() -> None:
+    duel = _candidate(Source.PROXIMITY, 100)
+    kept, merges = deduplicate([duel, _handball(100)], WINDOW)
+    assert sorted(c.source for c in kept) == [Source.DFL_HANDBALL, Source.PROXIMITY]
+    assert not merges
+
+
+def test_the_same_handball_twice_is_one() -> None:
+    first, second = _handball(100, events=(SourceEvent(1, "Foul"),)), _handball(100 + WINDOW)
+    (kept,), merges = deduplicate([second, first], WINDOW)
+    assert kept == first
+    assert merges == {(Source.DFL_HANDBALL, Source.DFL_HANDBALL): 1}
 
 
 def test_survivors_come_in_time_order() -> None:

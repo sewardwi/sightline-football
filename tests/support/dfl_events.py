@@ -61,8 +61,15 @@ def tackle(
     return event(event_id, "TacklingGame", frame, fields)
 
 
-def foul(event_id: int, frame: int | None, fouler: str, fouled: str | None) -> dict[str, Any]:
-    fields = {"Fouler": fouler, "FoulType": "foul" if fouled else "handBall"}
+def foul(
+    event_id: int,
+    frame: int | None,
+    fouler: str,
+    fouled: str | None,
+    foul_type: str | None = None,
+) -> dict[str, Any]:
+    """A `Foul`; with no `fouled` player it is a handball unless `foul_type` says otherwise."""
+    fields = {"Fouler": fouler, "FoulType": foul_type or ("foul" if fouled else "handBall")}
     if fouled is not None:
         fields["Fouled"] = fouled
     return event(event_id, "Foul", frame, fields)

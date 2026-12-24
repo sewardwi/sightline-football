@@ -11,6 +11,8 @@ import pytest
 from sightline.config import ProximityConfig, load_config
 from sightline.data.tracks import HalfTrack, clean_tracks
 from sightline.incidents.search import (
+    Ball,
+    ball_approach,
     closest_approach,
     dead_ball_starts,
     dead_spell_start,
@@ -98,6 +100,98 @@ def test_closest_approach_clips_a_window_that_starts_before_the_half() -> None:
     approach = closest_approach(_passing(), A, B, -100, 10)
     assert approach is not None
     assert (approach.first_frame, approach.frame) == (0, 10)
+
+
+# The ball's closest pass (a handball) -----------------------------------------------------
+
+HAND_M = 0.5  # the lowest ball height these tests count
+
+
+def _standing_a(n_frames: int = 50, absent: dict[int, list[int]] | None = None) -> HalfTrack:
+    return HalfTrack(track_table({A: (0.0, 0.0)}, {}, range(n_frames), absent=absent))
+
+
+def _flying_ball(
+    n_frames: int = 50, z_m: npt.ArrayLike = 1.2, alive: npt.ArrayLike | None = None
+) -> Ball:
+    """The ball flies right along y = 0.2 m, over (0, 0.2) at frame 25: 0.2 m from A."""
+    xyz = np.stack(
+        [
+            -5.0 + 0.2 * np.arange(n_frames),
+            np.full(n_frames, 0.2),
+            np.broadcast_to(np.asarray(z_m, dtype=np.float64), n_frames),
+        ],
+        axis=1,
+    )
+    return Ball(xyz, np.ones(n_frames, dtype=bool) if alive is None else np.asarray(alive))
+
+
+def test_ball_approach_finds_the_ball_passing_the_player() -> None:
+    found = ball_approach(_standing_a(), _flying_ball(), A, 0, 49, HAND_M)
+    assert found is not None
+    assert found.approach.frame == 25
+    assert found.approach.distance_m == pytest.approx(0.2, abs=1e-5)
+    assert (found.approach.x_m, found.approach.y_m) == pytest.approx((0.0, 0.1), abs=1e-5)
+    assert found.offset_m == pytest.approx((0.0, 0.2), abs=1e-5)  # from A to the ball
+    assert found.z_m == pytest.approx(1.2)
+    assert (found.approach.first_frame, found.approach.last_frame) == (0, 49)
+
+
+def test_ball_approach_skips_the_ball_below_hand_height() -> None:
+    z_m = np.full(50, 1.2)
+    z_m[22:30] = 0.1  # rolling past A's feet
+    found = ball_approach(_standing_a(), _flying_ball(z_m=z_m), A, 0, 49, HAND_M)
+    assert found is not None
+    assert found.approach.frame == 21  # 0.8 m before A, against 1.0 m after at frame 30
+
+
+def test_ball_approach_skips_a_dead_ball() -> None:
+    alive = np.ones(50, dtype=bool)
+    alive[24:28] = False
+    found = ball_approach(_standing_a(), _flying_ball(alive=alive), A, 0, 49, HAND_M)
+    assert found is not None
+    assert found.approach.frame == 23
+
+
+def test_ball_approach_skips_frames_without_the_player_or_the_ball() -> None:
+    ball = _flying_ball()
+    xyz = ball.xyz_m.copy()
+    xyz[25] = np.nan
+    found = ball_approach(_standing_a(absent={A: [24]}), Ball(xyz, ball.alive), A, 0, 49, HAND_M)
+    assert found is not None
+    assert found.approach.frame == 26
+
+
+def test_ball_approach_stays_inside_the_window() -> None:
+    track, ball = _standing_a(), _flying_ball()
+    inside = ball_approach(track, ball, A, 30, 49, HAND_M)
+    assert inside is not None
+    assert inside.approach.frame == 30
+    clipped = ball_approach(track, ball, A, -100, 10, HAND_M)
+    assert clipped is not None
+    assert (clipped.approach.first_frame, clipped.approach.frame) == (0, 10)
+    longer = ball_approach(_standing_a(60), ball, A, 0, 59, HAND_M)  # past the ball's frames
+    assert longer is not None
+    assert longer.approach.frame == 25
+
+
+@pytest.mark.parametrize(
+    ("ball", "first", "last"),
+    [
+        pytest.param(_flying_ball(z_m=0.1), 0, 49, id="always on the ground"),
+        pytest.param(_flying_ball(alive=np.zeros(50, dtype=bool)), 0, 49, id="always dead"),
+        pytest.param(_flying_ball(), 100, 200, id="after the half"),
+    ],
+)
+def test_no_ball_approach(ball: Ball, first: int, last: int) -> None:
+    assert ball_approach(_standing_a(), ball, A, first, last, HAND_M) is None
+
+
+def test_a_ball_needs_a_position_and_status_for_every_frame() -> None:
+    with pytest.raises(ValueError, match="frames"):
+        Ball(np.zeros((10, 3)), np.ones(9, dtype=bool))
+    with pytest.raises(ValueError, match="x_m, y_m, z_m"):
+        Ball(np.zeros((10, 2)), np.ones(10, dtype=bool))
 
 
 # The whistle ------------------------------------------------------------------------------

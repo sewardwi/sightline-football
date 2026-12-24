@@ -4,7 +4,9 @@ Tables:
 
 - `incidents`: one row per candidate, with the roadmap's fields (incident_id, match_id,
   half, t0_frame, player_a, player_b, source, rank_score) and the evidence behind its t0.
-  Players are the half's track ids, plus the dataset's person ids.
+  Players are the half's track ids, plus the dataset's person ids. In a handball the ball
+  stands in for B: player_b and person_b are NULL, and ball_dx_m, ball_dy_m (the ball's
+  position minus A's at t0) and ball_z_m (its height) say where the ball was.
 - `incident_events`: the dataset events each candidate was built from or absorbed.
 - `meta`: what wrote the candidates (config hash, sightline version, time).
 
@@ -30,9 +32,9 @@ CREATE TABLE incidents (
     half INTEGER NOT NULL CHECK (half IN (1, 2)),
     t0_frame INTEGER NOT NULL CHECK (t0_frame >= 0),
     player_a INTEGER NOT NULL,
-    player_b INTEGER NOT NULL CHECK (player_b != player_a),
+    player_b INTEGER CHECK (player_b != player_a),
     person_a TEXT NOT NULL,
-    person_b TEXT NOT NULL,
+    person_b TEXT CHECK ((person_b IS NULL) = (player_b IS NULL)),
     source TEXT NOT NULL CHECK (source IN ({_SOURCES})),
     rank_score REAL NOT NULL CHECK (rank_score > 0 AND rank_score <= 1),
     distance_m REAL NOT NULL,
@@ -44,6 +46,9 @@ CREATE TABLE incidents (
     logged_frame INTEGER,
     whistle_frame INTEGER,
     closing_speed_mps REAL,
+    ball_dx_m REAL CHECK ((ball_dx_m IS NULL) = (player_b IS NOT NULL)),
+    ball_dy_m REAL CHECK ((ball_dy_m IS NULL) = (ball_dx_m IS NULL)),
+    ball_z_m REAL,
     UNIQUE (match_id, half, t0_frame, player_a, player_b)
 );
 CREATE INDEX incidents_by_rank ON incidents (rank_score DESC);
@@ -57,7 +62,7 @@ CREATE TABLE incident_events (
 _COLUMNS = (
     "incident_id, dataset, match_id, half, t0_frame, player_a, player_b, person_a, person_b, "
     "source, rank_score, distance_m, x_m, y_m, zone, search_first_frame, search_last_frame, "
-    "logged_frame, whistle_frame, closing_speed_mps"
+    "logged_frame, whistle_frame, closing_speed_mps, ball_dx_m, ball_dy_m, ball_z_m"
 )
 
 
@@ -184,6 +189,8 @@ def _row(s: StoredCandidate) -> tuple[object, ...]:
         c.logged_frame,
         c.whistle_frame,
         c.closing_speed_mps,
+        *(i.ball_offset_m or (None, None)),
+        c.ball_z_m,
     )
 
 
@@ -192,9 +199,10 @@ def _stored(row: Sequence[Any], events: tuple[SourceEvent, ...]) -> StoredCandid
         :9
     ]
     (source, rank_score, distance_m, x_m, y_m, zone, first, last, logged, whistle) = row[9:19]
-    closing = row[19]
+    closing, ball_dx_m, ball_dy_m, ball_z_m = row[19:23]
+    offset = None if ball_dx_m is None else (ball_dx_m, ball_dy_m)
     candidate = Candidate(
-        incident=Incident(match_id, half, t0_frame, player_a, player_b),
+        incident=Incident(match_id, half, t0_frame, player_a, player_b, offset),
         source=Source(source),
         person_a=person_a,
         person_b=person_b,
@@ -207,6 +215,7 @@ def _stored(row: Sequence[Any], events: tuple[SourceEvent, ...]) -> StoredCandid
         logged_frame=logged,
         whistle_frame=whistle,
         closing_speed_mps=closing,
+        ball_z_m=ball_z_m,
         events=events,
     )
     return StoredCandidate(incident_id, dataset, rank_score, candidate)

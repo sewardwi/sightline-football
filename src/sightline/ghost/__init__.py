@@ -1,1 +1,1 @@
-"""Stretch goal: the reachable-disc ghost-referee search."""
+"""Empty in Phase 0: the ghost referee (better positions and routes) is Phase 1 work."""

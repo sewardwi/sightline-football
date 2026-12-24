@@ -50,6 +50,36 @@ def _candidates() -> list[Candidate]:
     return [foul, near]
 
 
+def _handball() -> Candidate:
+    return Candidate(
+        incident=Incident("DFL-MAT-X", 2, 900, 8, None, ball_offset_m=(0.15, -0.1)),
+        source=Source.DFL_HANDBALL,
+        person_a="DFL-OBJ-E",
+        person_b=None,
+        distance_m=0.18,
+        x_m=10.0,
+        y_m=5.0,
+        zone="x2-y2",
+        search_first_frame=760,
+        search_last_frame=910,
+        logged_frame=930,
+        whistle_frame=910,
+        ball_z_m=1.25,
+        events=(SourceEvent(20, "Foul"),),
+    )
+
+
+def test_a_handball_round_trips_with_the_ball_for_b(tmp_path: Path) -> None:
+    db = tmp_path / "sightline.db"
+    write_candidates(db, "dfl", [*_candidates(), _handball()], [1.0, 0.5, 0.25], {})
+    assert read_candidates(db)[-1].candidate == _handball()
+    with sqlite3.connect(db) as conn:
+        row = conn.execute(
+            "SELECT player_b, person_b, ball_z_m FROM incidents WHERE incident_id = 3"
+        )
+        assert row.fetchone() == (None, None, 1.25)
+
+
 def test_candidates_round_trip_in_queue_order(tmp_path: Path) -> None:
     db = tmp_path / "data" / "sightline.db"
     candidates = _candidates()

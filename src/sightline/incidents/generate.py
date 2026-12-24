@@ -1,10 +1,11 @@
-"""`sightline candidates`: candidate duels from the DFL halves that track officials.
+"""`sightline candidates`: candidates from the DFL halves that track officials.
 
 Reads data/parquet/dfl/ and writes data/sightline.db and reports/candidates_report.md.
-Only halves whose tracking includes the referee give candidates, since a duel no official
-is tracked for can't be scored; in the DFL open data that is the two Bundesliga matches.
-For each such half: tackle and foul candidates from the events (`incidents.dfl`) and
-proximity candidates from the tracking (`incidents.candidates`). Then, across every half,
+Only halves whose tracking includes the referee give candidates, since an incident no
+official is tracked for can't be scored; in the DFL open data that is the two Bundesliga
+matches. For each such half: tackle, foul and handball candidates from the events
+(`incidents.dfl`) and proximity candidates from the tracking (`incidents.candidates`).
+Then, across every half,
 duplicates are merged, the tagging queue is ranked (`incidents.ranking`), and the store is
 rewritten.
 """
@@ -16,7 +17,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
-import numpy.typing as npt
 import polars as pl
 
 from sightline import __version__
@@ -30,6 +30,7 @@ from sightline.incidents.dfl import Outcomes, dfl_candidates
 from sightline.incidents.model import Candidate, Source
 from sightline.incidents.ranking import interleave, rank_scores
 from sightline.incidents.report import render_report
+from sightline.incidents.search import Ball
 from sightline.incidents.store import StoredCandidate, write_candidates
 
 REPORT_NAME = "candidates_report.md"
@@ -130,10 +131,10 @@ def half_candidates(
     track: HalfTrack, ball: Path, events: pl.DataFrame, cfg: Config
 ) -> HalfCandidates:
     """Every candidate in one half, from its events and its tracking, before de-duplication."""
-    alive = read_alive(ball, track)
+    half_ball = read_ball(ball, track)
     roster = Roster.of(track)
-    found, outcomes = dfl_candidates(track, roster, alive, events, cfg)
-    found += proximity_candidates(track, roster, alive, cfg)
+    found, outcomes = dfl_candidates(track, roster, half_ball, events, cfg)
+    found += proximity_candidates(track, roster, half_ball.alive, cfg)
     return HalfCandidates(track.match_id, track.half, tuple(found), outcomes)
 
 
@@ -150,14 +151,17 @@ def tracks_referee(path: Path) -> bool:
     return bool(referee.select(pl.len()).collect().item() > 0)
 
 
-def read_alive(ball: Path, track: HalfTrack) -> npt.NDArray[np.bool_]:
-    """The half's ball-in-play mask, indexed by frame from 0 to the tracking's last frame.
+def read_ball(ball: Path, track: HalfTrack) -> Ball:
+    """The half's ball, indexed by frame from 0 to the tracking's last frame.
 
-    Frames the ball table doesn't cover count as dead. In the full DFL data the ball is
-    tracked in every frame; a 30 s clip's ball starts mid-half.
+    Frames the ball table doesn't cover are untracked (NaN) and dead. In the full DFL data
+    the ball is tracked in every frame; a 30 s clip's ball starts mid-half.
     """
-    table = pl.read_parquet(ball).filter(pl.col("half") == track.half).select("frame", "alive")
+    table = pl.read_parquet(ball).filter(pl.col("half") == track.half)
     n_frames = max(int(track.table["frame"].max()), int(table["frame"].max())) + 1  # type: ignore[arg-type]
+    frames = table["frame"].to_numpy()
+    xyz_m = np.full((n_frames, 3), np.nan)
+    xyz_m[frames] = table.select("x_m", "y_m", "z_m").cast(pl.Float64).to_numpy()
     alive = np.zeros(n_frames, dtype=bool)
-    alive[table["frame"].to_numpy()] = table["alive"].to_numpy()
-    return alive
+    alive[frames] = table["alive"].to_numpy()
+    return Ball(xyz_m, alive)

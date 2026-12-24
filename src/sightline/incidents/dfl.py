@@ -1,4 +1,4 @@
-"""Candidate duels from a DFL match half's events: tackles, fouls, and their free kicks.
+"""Candidates from a DFL match half's events: tackles, fouls, handballs, and free kicks.
 
 What the events say, and how each becomes a candidate (docs/DATA_NOTES.md, DFL, has the
 measurements behind every rule):
@@ -10,8 +10,13 @@ measurements behind every rule):
   and is logged around the whistle, so t0 is their closest approach in the
   `foul_search_before_s` up to the whistle: the frame the ball went dead (`whistle_frame`).
   If the ball didn't go dead near the logged frame (advantage, or a quick free kick the
-  tracking missed), the foul is searched like a tackle instead. A foul with no `Fouled`
-  player (a handball) is no duel.
+  tracking missed), the foul is searched like a tackle instead.
+- A `Foul` whose `FoulType` is `handBall` names no fouled player: A is the `Fouler`, and the
+  ball stands in for B. t0 is where the ball, in play and at least
+  `handball.min_ball_height_m` up, passes closest to A, in the same window as a foul's;
+  but if play went on, only up to `handball.search_after_s` after the logged frame, since
+  after an unpunished handball the ball often stays with the player who handled it. A foul
+  with no fouled player that isn't a handball makes no candidate.
 - DFL logs every foul a second time, as a `TacklingGame` with `WinnerResult="fouled"`
   (Winner = Fouled, Loser = Fouler) a few frames earlier. That twin merges into its foul.
 - `FreeKick`: restarts play after a stoppage. It merges into the foul logged up to
@@ -32,17 +37,19 @@ import polars as pl
 
 from sightline.config import Config
 from sightline.data.tracks import HalfTrack
-from sightline.incidents.candidates import NoCandidate, Roster, event_candidate
+from sightline.incidents.candidates import NoCandidate, Roster, ball_candidate, event_candidate
 from sightline.incidents.model import Candidate, Source, SourceEvent
-from sightline.incidents.search import dead_spell_start, whistle_frame
+from sightline.incidents.search import Ball, dead_spell_start, whistle_frame
 
 TACKLE, FOUL, FREE_KICK, OFFSIDE = "TacklingGame", "Foul", "FreeKick", "Offside"
 FOULED_RESULT = "fouled"  # a TacklingGame's WinnerResult when it is a foul's twin
+HANDBALL_TYPE = "handBall"  # a Foul's FoulType for a handball
 
 # Outcomes, as the report words them.
 CANDIDATE = "candidate"
+HANDBALL_CANDIDATE = "candidate: a handball, A against the ball"
 MERGED_INTO_FOUL = "merged into its foul"
-NO_FOULED_PLAYER = "no fouled player (handball)"
+NO_FOULED_PLAYER = "no fouled player, and not a handball"
 OUTSIDE_HALF = "logged outside the tracked half"
 AFTER_FOUL = "restarts after a foul"
 AFTER_FOUL_WITHOUT_CANDIDATE = "restarts after a foul with no candidate"
@@ -71,18 +78,18 @@ class _Event:
 
 
 def dfl_candidates(
-    track: HalfTrack, roster: Roster, alive: npt.ArrayLike, events: pl.DataFrame, cfg: Config
+    track: HalfTrack, roster: Roster, ball: Ball, events: pl.DataFrame, cfg: Config
 ) -> tuple[list[Candidate], Outcomes]:
-    """Tackle and foul candidates from one half's events, with free kicks merged in.
+    """Tackle, foul and handball candidates from one half's events, with free kicks merged in.
 
     `events` is the match's events table (`sightline.data.dfl.events.EVENT_SCHEMA`); only
-    this half's are used. `alive` is the half's per-frame ball-in-play mask.
+    this half's are used. `ball` is the half's ball, frame by frame.
     """
     by_label = _events(events, track.half)
     outcomes: Outcomes = Counter()
-    fouls, foul_candidates, twins = _fouls(track, roster, alive, by_label, cfg, outcomes)
+    fouls, foul_candidates, twins = _fouls(track, roster, ball, by_label, cfg, outcomes)
     tackles = _tackles(track, roster, by_label[TACKLE], twins, cfg, outcomes)
-    foul_candidates = _merge_free_kicks(by_label, alive, fouls, foul_candidates, cfg, outcomes)
+    foul_candidates = _merge_free_kicks(by_label, ball.alive, fouls, foul_candidates, cfg, outcomes)
     return list(foul_candidates.values()) + tackles, outcomes
 
 
@@ -107,12 +114,12 @@ def _events(events: pl.DataFrame, half: int) -> dict[str, list[_Event]]:
 def _fouls(
     track: HalfTrack,
     roster: Roster,
-    alive: npt.ArrayLike,
+    ball: Ball,
     by_label: dict[str, list[_Event]],
     cfg: Config,
     outcomes: Outcomes,
 ) -> tuple[list[_Event], dict[int, Candidate], set[int]]:
-    """Foul candidates by foul event id, the fouls with a frame, and the twins merged in."""
+    """Foul and handball candidates by foul id, the fouls with a frame, and the twins merged."""
     c = cfg.candidates
     fouls = [f for f in by_label[FOUL] if f.frame is not None]
     if len(fouls) < len(by_label[FOUL]):
@@ -122,17 +129,43 @@ def _fouls(
     for foul in fouls:
         assert foul.frame is not None
         fouler, fouled = foul.fields["Fouler"], foul.fields.get("Fouled")
-        if fouled is None:
+        handball = foul.fields.get("FoulType") == HANDBALL_TYPE
+        if fouled is None and not handball:
             outcomes[(FOUL, NO_FOULED_PLAYER)] += 1
             continue
         whistle = whistle_frame(
-            alive, foul.frame, cfg.frames(c.whistle_max_before_s), cfg.frames(c.whistle_max_after_s)
+            ball.alive,
+            foul.frame,
+            cfg.frames(c.whistle_max_before_s),
+            cfg.frames(c.whistle_max_after_s),
         )
         if whistle is not None:
             first, last = whistle - cfg.frames(c.foul_search_before_s), whistle
         else:
+            after_s = c.handball.search_after_s if handball else c.tackle_search_after_s
             first = foul.frame - cfg.frames(c.tackle_search_before_s)
-            last = foul.frame + cfg.frames(c.tackle_search_after_s)
+            last = foul.frame + cfg.frames(after_s)
+        if handball:
+            try:
+                candidates[foul.event_id] = ball_candidate(
+                    track,
+                    roster,
+                    ball,
+                    fouler,
+                    first,
+                    last,
+                    Source.DFL_HANDBALL,
+                    cfg,
+                    logged_frame=foul.frame,
+                    whistle_frame=whistle,
+                    events=[foul.source],
+                )
+            except NoCandidate as reason:
+                outcomes[(FOUL, str(reason))] += 1
+            else:
+                outcomes[(FOUL, HANDBALL_CANDIDATE)] += 1
+            continue
+        assert fouled is not None  # a foul with no fouled player is a handball, or skipped
         twin = _twin(foul, by_label[TACKLE], twins, cfg.frames(c.foul_tackle_link_s))
         try:
             candidate = event_candidate(

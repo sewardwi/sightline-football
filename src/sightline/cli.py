@@ -175,10 +175,10 @@ def ingest(ctx: typer.Context, dataset: DatasetArgument, match: MatchOption = No
 
 @app.command()
 def candidates(ctx: typer.Context) -> None:
-    """Generate candidate duels for tagging, from the DFL matches that track officials.
+    """Generate candidates for tagging, from the DFL matches that track officials.
 
-    Tackles, fouls and proximity encounters, each with a contact frame found in the
-    tracking. Reads data/parquet/dfl/; replaces the candidates in data/sightline.db and
+    Tackles, fouls, handballs and proximity encounters, each with a contact frame found in
+    the tracking. Reads data/parquet/dfl/; replaces the candidates in data/sightline.db and
     writes reports/candidates_report.md.
     """
     from sightline.incidents.generate import HalfCandidates, NoOfficialsError, generate

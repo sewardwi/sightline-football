@@ -114,6 +114,8 @@ def test_derived_counts(raw: dict[str, Any]) -> None:
         pytest.param(
             [("candidates.proximity.closing_speed_mps", -2.0)], id="negative closing speed"
         ),
+        pytest.param([("candidates.handball.search_after_s", -1.0)], id="negative handball window"),
+        pytest.param([("candidates.handball.min_ball_height_m", -0.1)], id="ball below the ground"),
         pytest.param([("candidates.ranking.zones_along_length", 0)], id="no pitch zones"),
         pytest.param([("candidates.ranking.seed", -1)], id="negative ranking seed"),
         pytest.param([("candidates.matches", ["DFL-MAT-J03WMX"])], id="unknown candidates key"),
