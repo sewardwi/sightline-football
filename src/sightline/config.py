@@ -237,6 +237,13 @@ class CandidatesConfig(_Section):
     ranking: RankingConfig
 
 
+class TaggerConfig(_Section):
+    """The M4 web tagger: how much tracking it replays around a candidate's contact frame."""
+
+    before_s: NonNegativeFloat
+    after_s: NonNegativeFloat
+
+
 class Config(_Section):
     """The whole of config/default.yaml."""
 
@@ -251,6 +258,7 @@ class Config(_Section):
     uncertainty: UncertaintyConfig
     low_confidence: LowConfidenceConfig
     candidates: CandidatesConfig
+    tagger: TaggerConfig
 
     @model_validator(mode="after")
     def _check_window_frames(self) -> Self:

@@ -167,7 +167,7 @@ Also check in M1 and record in `DATA_NOTES.md`: how many `referee`-role tracks a
 | Table | Fields |
 | --- | --- |
 | `incidents` | incident\_id, match\_id, half, t0\_frame, player\_a, player\_b (null in a handball, with the ball's offset and height instead), source (dfl\_foul, dfl\_handball, dfl\_tackle, proximity; revised in M3), rank\_score, and the evidence for t0 (M3) |
-| `labels` | incident\_id, is\_duel, t0\_frame, player\_a, player\_b, outcome (foul\_given, play\_on, unclear), contact\_type, confidence (1–3), notes, tagged\_at |
+| `labels` | incident\_id, is\_duel, t0\_frame, player\_a, player\_b (null when the ball stands in for B), person\_a, person\_b, outcome (foul\_given, play\_on, unclear), contact\_type, confidence (1–3), notes, seconds\_spent, tagged\_at (revised in M4) |
 | `results` | incident\_id, official\_track\_id, official\_role, v\_series (JSON), v\_mean, v\_t0, v\_min, v\_p10, v\_p90, distance\_m, band, q, low\_confidence, engine\_version, config\_hash |
 
 **Core interfaces.** Keep these signatures stable; Phase 1 adds a capsule body behind the same intersection call.
@@ -267,18 +267,19 @@ Revised on 2026-12-23 for DFL, where officials are scored (see `DECISIONS.md`). 
 
 ### M4 · Tagging tool (Jan 5–11)
 
+Revised on 2026-12-23 for DFL (see `DECISIONS.md`): DFL's events say what the referee decided, and DFL has no video.
+
 **Build:**
 
-- FastAPI endpoints: next candidate, tracking for an incident window, save label.
-- Web tagger: top-down replay from t0 − 4 s to t0 + 1 s with play and scrub; A and B highlighted; click to reassign A or B; drag to move t0.
-- Keyboard: space play, ← → step a frame, D duel, N not a duel, F foul given, P play on, U unclear, S save and next.
-- Video panel that seeks the panorama MP4 to the same moment when the file is on disk.
-- "Foul given" pre-filled when a BAS free kick follows within 60 s, editable.
+- FastAPI endpoints: next candidate, a candidate with tracking for its window, save label, progress.
+- Web tagger: top-down replay from t0 − 4 s to t0 + 1 s with play and scrub; every player, the ball, the referee and both assistants; A and B highlighted; click to reassign A, Shift-click to reassign B or make the ball B; drag to move t0.
+- Keyboard: space play, ← → step a frame, D duel, N not a duel, F foul given, P play on, U unclear, 1–3 confidence, S save and next.
+- The referee's decision pre-filled from DFL, editable: "foul given" when a DFL `Foul` is among the candidate's events, "play on" otherwise.
 - `sightline labels export` to CSV.
 
 **Done when:** William can tag a candidate in under 60 s, and labels survive a restart.
 
-**William (Jan 12–Feb 1):** tag 100+ confirmed duels across at least 8 matches.
+**William (Jan 12–Feb 1):** tag 100+ confirmed duels from the candidates.
 
 ### M5 · Scoring and analysis (Jan 12–25)
 
