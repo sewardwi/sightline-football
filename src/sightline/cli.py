@@ -207,9 +207,32 @@ def candidates(ctx: typer.Context) -> None:
 
 
 @app.command()
-def serve() -> None:
-    """Run the tagger and viewer backend. Stub until M4."""
-    _not_built("serve", "M4")
+def serve(
+    ctx: typer.Context,
+    host: Annotated[str, typer.Option(help="Address to listen on.")] = "127.0.0.1",
+    port: Annotated[int, typer.Option(help="Port to listen on.")] = 8000,
+) -> None:
+    """Run the tagger: its API and the built web app (web/dist/), at http://127.0.0.1:8000.
+
+    Shows the candidates in data/sightline.db in queue order and saves labels there. Build
+    the web app first with `make web`; `make serve` does both.
+    """
+    import uvicorn
+
+    from sightline.api.app import create_app
+
+    try:
+        api = create_app(_config(ctx), paths.PARQUET_DIR, paths.DB_PATH, paths.WEB_DIST)
+    except FileNotFoundError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from None
+    if not (paths.WEB_DIST / "index.html").exists():
+        typer.echo(
+            f"The web app isn't built ({paths.WEB_DIST}): run `make web`. Serving the API only.",
+            err=True,
+        )
+    typer.echo(f"Tagger at http://{host}:{port}/ (Ctrl+C to stop)")
+    uvicorn.run(api, host=host, port=port, log_level="warning")
 
 
 @app.command()
@@ -231,6 +254,19 @@ def demo() -> None:
 
 
 @labels_app.command("export")
-def labels_export() -> None:
-    """Export hand-tagged labels to CSV. Stub until M4."""
-    _not_built("labels export", "M4")
+def labels_export(
+    out: Annotated[
+        Path | None,
+        typer.Option("--out", help="CSV to write. Default: data/labels.csv.", dir_okay=False),
+    ] = None,
+) -> None:
+    """Export hand-tagged labels to CSV, beside each candidate's own t0, A and B."""
+    from sightline.incidents.labels import export_labels
+
+    out = out or paths.LABELS_CSV
+    try:
+        n = export_labels(paths.DB_PATH, out)
+    except FileNotFoundError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(f"Exported {n:,} labels to {out}")

@@ -8,6 +8,8 @@ import pytest
 from sightline.incidents.model import Candidate, Incident, Source, SourceEvent
 from sightline.incidents.store import (
     LabelsExistError,
+    queue_place,
+    read_candidate,
     read_candidates,
     read_info,
     write_candidates,
@@ -91,6 +93,20 @@ def test_candidates_round_trip_in_queue_order(tmp_path: Path) -> None:
     assert read[1].candidate.events[2] == SourceEvent(12, "FreeKick")
     assert {s.dataset for s in read} == {"dfl"}
     assert read_info(db) == {"config_hash": "abc"}
+
+
+def test_one_candidate_and_its_place_in_the_queue(tmp_path: Path) -> None:
+    db = tmp_path / "sightline.db"
+    candidates = _candidates()
+    write_candidates(db, "dfl", candidates, [0.5, 1.0], {})
+    one = read_candidate(db, 1)
+    assert one is not None
+    assert one.candidate == candidates[0]
+    assert one.candidate.events[0] == SourceEvent(11, "Foul")
+    assert read_candidate(db, 3) is None
+    assert (queue_place(db, 2), queue_place(db, 1)) == (1, 2)
+    with pytest.raises(LookupError):
+        queue_place(db, 3)
 
 
 def test_writing_again_replaces_every_candidate(tmp_path: Path) -> None:

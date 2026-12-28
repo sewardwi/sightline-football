@@ -1,4 +1,5 @@
-# Runs the same `make setup` and `make check` as a laptop: ruff, mypy and pytest.
+# Runs the same `make setup` and `make check` as a laptop (ruff, mypy, pytest, tsc and
+# vitest), then builds the tagger.
 name: CI
 
 on:
@@ -31,8 +32,17 @@ jobs:
           # The uv that wrote uv.lock. Bump this when you regenerate the lock with a newer uv.
           version: "0.12.17"
 
-      - name: Install Python 3.12 and dependencies
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install Python 3.12, Node packages and dependencies
         run: make setup
 
       - name: Lint, type-check and test
         run: make check
+
+      - name: Build the tagger
+        run: make web

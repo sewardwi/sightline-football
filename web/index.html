@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sightline tagger</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header>
+      <h1>Sightline tagger</h1>
+      <span id="where"></span>
+      <span id="progress"></span>
+    </header>
+    <main>
+      <section id="stage">
+        <canvas id="pitch"></canvas>
+        <div id="hud"></div>
+        <div id="legend"><span class="a">A</span> and <span class="b">B</span>, <span class="cross">×</span> their contact point at t0, grey ball: dead</div>
+        <div id="timeline"></div>
+      </section>
+      <aside id="panel">
+        <details open class="evidence">
+          <summary>Evidence</summary>
+          <dl id="evidence"></dl>
+        </details>
+        <section>
+          <h2>Is it a duel?</h2>
+          <div class="buttons">
+            <button data-duel="true">Duel <kbd>D</kbd></button>
+            <button data-duel="false">Not a duel <kbd>N</kbd></button>
+          </div>
+          <p class="hint">A real contest between two opponents, or a player touching the ball with a hand or arm.</p>
+        </section>
+        <div id="duel-fields">
+          <section>
+            <h2>Players</h2>
+            <dl class="players">
+              <dt class="a">A</dt>
+              <dd id="player-a"></dd>
+              <dt class="b">B</dt>
+              <dd id="player-b"></dd>
+            </dl>
+            <div class="buttons">
+              <button data-command="swap">Swap <kbd>X</kbd></button>
+              <button data-command="ball">B is the ball</button>
+            </div>
+            <p class="hint">Click a player to make them A; Shift-click a player, or the ball, for B.</p>
+          </section>
+          <section>
+            <h2>t0, the moment of contact</h2>
+            <p id="t0"></p>
+            <div class="buttons">
+              <button data-command="setT0">Set to now <kbd>T</kbd></button>
+              <button data-command="jumpT0">Go to t0 <kbd>J</kbd></button>
+            </div>
+          </section>
+          <section>
+            <h2>The referee's decision <small id="outcome-source"></small></h2>
+            <div class="buttons">
+              <button data-outcome="foul_given">Foul given <kbd>F</kbd></button>
+              <button data-outcome="play_on">Play on <kbd>P</kbd></button>
+              <button data-outcome="unclear">Unclear <kbd>U</kbd></button>
+            </div>
+          </section>
+          <section>
+            <h2>Contact</h2>
+            <select id="contact" aria-label="Contact type"></select>
+          </section>
+        </div>
+        <section>
+          <h2>How sure are you?</h2>
+          <div class="buttons">
+            <button data-confidence="1">Unsure <kbd>1</kbd></button>
+            <button data-confidence="2">Fairly <kbd>2</kbd></button>
+            <button data-confidence="3">Sure <kbd>3</kbd></button>
+          </div>
+        </section>
+        <section>
+          <h2>Notes</h2>
+          <textarea id="notes" rows="1" maxlength="2000" aria-label="Notes"></textarea>
+        </section>
+        <details>
+          <summary>Keys</summary>
+          <dl class="keys">
+            <dt><kbd>Space</kbd></dt><dd>play or pause</dd>
+            <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>step a frame (Shift: a second)</dd>
+            <dt><kbd>T</kbd> / <kbd>J</kbd></dt><dd>set t0 to now / go to t0</dd>
+            <dt><kbd>D</kbd> / <kbd>N</kbd></dt><dd>duel / not a duel</dd>
+            <dt><kbd>F</kbd> <kbd>P</kbd> <kbd>U</kbd></dt><dd>foul given, play on, unclear</dd>
+            <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>confidence</dd>
+            <dt><kbd>X</kbd></dt><dd>swap A and B</dd>
+            <dt><kbd>Z</kbd></dt><dd>whole pitch or close-up (wheel zooms, drag pans)</dd>
+            <dt><kbd>S</kbd> <kbd>K</kbd> <kbd>⌫</kbd></dt><dd>save and next, skip, back</dd>
+            <dt><kbd>Esc</kbd></dt><dd>leave the notes box</dd>
+          </dl>
+        </details>
+        <div class="foot">
+          <p id="status" role="status"></p>
+          <div class="buttons">
+            <button data-command="save" class="primary">Save and next <kbd>S</kbd></button>
+            <button data-command="skip">Skip <kbd>K</kbd></button>
+            <button data-command="back">Back <kbd>⌫</kbd></button>
+          </div>
+        </div>
+      </aside>
+    </main>
+    <footer>
+      Adapted from "An integrated dataset of spatiotemporal and event data in elite soccer" by
+      Manuel Bassek, Robert Rein, Hendrik Weber and Daniel Memmert (DFL data), licensed under
+      <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

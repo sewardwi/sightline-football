@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 
 import pytest
+import uvicorn
+from fastapi import FastAPI
 from typer.core import TyperGroup
 from typer.main import get_command
 from typer.testing import CliRunner
@@ -16,6 +18,7 @@ from sightline import __version__, paths
 from sightline.cli import app
 from sightline.data.dfl import download as dfl_download
 from sightline.data.soccertrack import download as soccertrack_download
+from sightline.incidents.labels import Label, save_label
 from sightline.incidents.store import read_candidates
 from support.dfl_clip import write_clip
 
@@ -52,8 +55,6 @@ def test_labels_help_lists_export() -> None:
 @pytest.mark.parametrize(
     ("args", "milestone"),
     [
-        (["labels", "export"], "M4"),
-        (["serve"], "M4"),
         (["score"], "M5"),
         (["figures"], "M5"),
         (["demo"], "M6"),
@@ -164,6 +165,55 @@ def test_candidates_stores_the_clips_candidates(
     assert "Stored 8 candidates (1 dfl_foul, 4 dfl_tackle, 3 proximity)" in result.output
     assert len(read_candidates(tmp_path / "sightline.db")) == 8
     assert (tmp_path / "reports" / "candidates_report.md").exists()
+
+
+def test_serve_runs_the_tagger(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    write_clip(_candidate_paths(monkeypatch, tmp_path))
+    assert runner.invoke(app, ["candidates"]).exit_code == 0
+    monkeypatch.setattr(paths, "WEB_DIST", tmp_path / "no-web")
+    served: dict[str, object] = {}
+
+    def run(api: FastAPI, host: str, port: int, log_level: str) -> None:
+        served.update(api=api, host=host, port=port)
+
+    monkeypatch.setattr(uvicorn, "run", run)
+    result = runner.invoke(app, ["serve", "--port", "8765"])
+    assert result.exit_code == 0, result.output
+    assert isinstance(served["api"], FastAPI)
+    assert (served["host"], served["port"]) == ("127.0.0.1", 8765)
+    assert "make web" in result.output  # nothing built: the API only
+    assert "http://127.0.0.1:8765/" in result.output
+
+
+def test_serve_without_a_store_says_how_to_make_one(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _candidate_paths(monkeypatch, tmp_path)
+    result = runner.invoke(app, ["serve"])
+    assert result.exit_code == 1
+    assert "sightline candidates" in result.output
+
+
+def test_labels_export_writes_a_csv(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    write_clip(_candidate_paths(monkeypatch, tmp_path))
+    assert runner.invoke(app, ["candidates"]).exit_code == 0
+    save_label(tmp_path / "sightline.db", Label(1, is_duel=False, confidence=2, tagged_at="t"))
+    out = tmp_path / "out" / "labels.csv"
+    result = runner.invoke(app, ["labels", "export", "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    assert "Exported 1 labels" in result.output
+    assert len(out.read_text(encoding="utf-8").splitlines()) == 2
+
+
+def test_labels_export_defaults_to_the_data_folder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    write_clip(_candidate_paths(monkeypatch, tmp_path))
+    assert runner.invoke(app, ["candidates"]).exit_code == 0
+    monkeypatch.setattr(paths, "LABELS_CSV", tmp_path / "labels.csv")
+    result = runner.invoke(app, ["labels", "export"])
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "labels.csv").exists()
 
 
 def test_candidates_wont_replace_tagged_candidates(

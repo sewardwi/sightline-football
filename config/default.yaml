@@ -84,3 +84,7 @@ candidates:                      # M3: candidates for tagging (`sightline candid
     zones_along_length: 3        # pitch zones: thirds along x (stadium-fixed) ...
     zones_across_width: 3        # ... by thirds across y
     seed: 0                      # shuffles candidates within each source, match and zone, reproducibly
+
+tagger:                          # M4: the web tagger (`sightline serve`)
+  before_s: 4.0                  # the replay runs from 4 s before the candidate's t0 ...
+  after_s: 1.0                   # ... to 1 s after

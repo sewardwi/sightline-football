@@ -119,6 +119,7 @@ def test_derived_counts(raw: dict[str, Any]) -> None:
         pytest.param([("candidates.ranking.zones_along_length", 0)], id="no pitch zones"),
         pytest.param([("candidates.ranking.seed", -1)], id="negative ranking seed"),
         pytest.param([("candidates.matches", ["DFL-MAT-J03WMX"])], id="unknown candidates key"),
+        pytest.param([("tagger.before_s", -1.0)], id="negative replay window"),
         pytest.param([("body.radius_cm", 30)], id="unknown key"),
         pytest.param([("ghost", {})], id="unknown section"),
     ],
